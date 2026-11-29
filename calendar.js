@@ -1,6 +1,6 @@
 // ふたりの暮らし帳:予定(カレンダー・1年の一覧・予定の入力と詳細)
 // ---------- 予定 ----------
-import { C, SHARED_COLOR, W, closeBtn, dt, edge, err, field, ic, md, memberOpts, pad, sheetWrap, today, wdClass, weekStart, who, ymd } from './core.js';
+import { C, CLAUDE_COLOR, SHARED_COLOR, W, closeBtn, dt, edge, err, field, ic, md, memberOpts, pad, sheetWrap, today, wdClass, weekStart, who, ymd } from './core.js';
 import { addBtn, planSeg } from './features.js';
 import { has } from './settings.js';
 function occurs(e, ds) {
@@ -12,13 +12,14 @@ function occurs(e, ds) {
   return false;
 }
 export const eventsOn = ds => (C.st.events || []).filter(e => occurs(e, ds)).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-const evColor = e => e.for_user ? C.colorOf(e.for_user) : SHARED_COLOR;
+const evColor = e => e.source === 'claude' ? CLAUDE_COLOR : e.for_user ? C.colorOf(e.for_user) : SHARED_COLOR;
 const SRC = { google: 'Google', iphone: 'iPhone' };
-const imported = e => e.source && e.source !== 'app';
+// Claude が入れた予定は、暮らし帳で書いた予定と同じように直したり消したりできる(取り込みとは扱わない)
+const imported = e => e.source && e.source !== 'app' && e.source !== 'claude';
 export const timeText = e => e.time ? e.time.slice(0, 5) + (e.end_time ? '〜' + e.end_time.slice(0, 5) : '') : '終日';
 export const repText = r => !r ? '' : r.startsWith('weekly') ? `毎週${r.split(':')[1].split(',').map(n => W[n]).join('・')}曜日` : `毎月${r.split(':')[1]}日`;
 export const evRow = e => `<button class="row" data-act="evOpen" data-id="${e.id}" ${edge(e.for_user)}><span class="dot" style="background:${evColor(e)}"></span>
-  <span class="main"><span class="name">${C.esc(e.title)}</span><span class="sub">${timeText(e)}・${who(e.for_user)}${e.repeat_rule ? '・くり返し' : ''}${imported(e) ? '・' + SRC[e.source] : ''}${e.is_private ? '・自分だけ' : ''}</span></span></button>`;
+  <span class="main"><span class="name">${C.esc(e.title)}</span><span class="sub">${timeText(e)}・${who(e.for_user)}${e.repeat_rule ? '・くり返し' : ''}${imported(e) ? '・' + SRC[e.source] : ''}${e.source === 'claude' ? '・Claude' : ''}${e.is_private ? '・自分だけ' : ''}</span></span></button>`;
 
 // 月のマスに件名を出す(3件まで。入りきらない分は「+件数」)。件名はマスの幅で切れる
 const chips = evs => (evs.length > 3 ? evs.slice(0, 2) : evs).map(e => `<b style="--c:${evColor(e)}">${C.esc(e.title)}</b>`).join('')
@@ -99,7 +100,7 @@ export function evSheetHtml() {
   if (!e) return '';
   const cm = s.comments;
   return sheetWrap(esc(e.title), `
-    <p class="muted" style="margin:0">${md(s.day || e.date)} ${timeText(e)}・${e.for_user ? esc(C.nameOf(e.for_user)) : 'ふたり'}の予定${e.repeat_rule ? '・' + repText(e.repeat_rule) : ''}<br>${imported(e) ? `${SRC[e.source]}のカレンダー「${esc(e.calendar_name || '')}」から取り込み。内容は${SRC[e.source]}のカレンダーで直してください` : esc(C.nameOf(e.created_by)) + 'さんが登録'}</p>
+    <p class="muted" style="margin:0">${md(s.day || e.date)} ${timeText(e)}・${e.for_user ? esc(C.nameOf(e.for_user)) : 'ふたり'}の予定${e.repeat_rule ? '・' + repText(e.repeat_rule) : ''}<br>${imported(e) ? `${SRC[e.source]}のカレンダー「${esc(e.calendar_name || '')}」から取り込み。内容は${SRC[e.source]}のカレンダーで直してください` : e.source === 'claude' ? 'Claudeが登録(経済指標・決算の予定)' : esc(C.nameOf(e.created_by)) + 'さんが登録'}</p>
     ${e.created_by === st.me.user_id ? `<div class="row" style="border:0;min-height:44px"><span class="main"><span class="name">${e.is_private ? '自分だけに見えています' : 'ふたりに見えています'}</span></span>
       <button class="pill ${e.is_private ? '' : 'go on'}" data-act="evShare">${e.is_private ? 'ふたりに見せる' : '自分だけにする'}</button></div>` : ''}
     <div class="comments">${cm === null ? '<p class="muted" style="margin:0">コメントを読み込み中…</p>' : cm.length ? cm.map(c => `<div class="cmt"><span class="dot" style="background:${C.colorOf(c.user_id)}"></span><div><b>${esc(C.nameOf(c.user_id))}</b> ${esc(c.body)}</div></div>`).join('') : '<p class="muted" style="margin:0">コメントはまだありません</p>'}</div>

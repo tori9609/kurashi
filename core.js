@@ -59,6 +59,8 @@ export const BASE_CATS = ['住居', '食費', '外食', '日用品', '家具・�
 // 分類の一覧。自分で足した分類(categories 表)を読み込むと、「その他」の前に入る(配列そのものを入れ替えるので、どのファイルからも同じ一覧が見える)
 export const CATS = [...BASE_CATS];
 export const SHARED_COLOR = '#1F8A5B';
+// Claude が自分から入れた予定の色(金)。メンバーが選べる色(PALETTE)・ふたりの色と重ならない色にする(試験で確かめる)
+export const CLAUDE_COLOR = '#B8860B';
 export const yen = n => '¥' + Math.round(n).toLocaleString('ja-JP');
 export const dt = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const md = s => { const d = dt(s); return `${d.getMonth() + 1}/${d.getDate()}(${W[d.getDay()]})`; };

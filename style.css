@@ -21,6 +21,8 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
   -webkit-text-size-adjust:100%;}
+/* 拡大させない:ダブルタップとピンチ(2本指で広げる)での拡大を止める。上下左右のスクロールとスワイプはそのまま */
+html{touch-action:pan-x pan-y}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:var(--accent-text)}

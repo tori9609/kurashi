@@ -4,6 +4,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import * as F from './features.js';
 
+// 拡大させない:iPhoneのピンチ(2本指で広げる)での拡大を止める(style.css の touch-action と組み合わせて使う)
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+
 const $app = document.getElementById('app');
 const COLORS = { shared: '#1F8A5B' };
 const AISLES = [

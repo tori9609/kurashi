@@ -143,3 +143,20 @@ test('遊び代は「交際費」に分ける(イオンシネマは食費にし�
   assert.equal(guessCat('カラオケまねきねこ'), '交際費');
   assert.equal(guessCat('イオン岡崎店'), '食費');
 });
+
+test('前回までと同じ設定:似たお店の最近3件のうち2件以上でそろった値だけを使う(2026-12-07)', async () => {
+  const { habitFor } = await import('../kakeibo.js');
+  const r = (shop, date, o = {}) => ({ shop, date, category: '日用品', scope: 'shared', split: null, paid_by: A, kind: 'expense', ...o });
+  const hist = [r('スギ薬局 岡崎店', '2026-12-01'), r('スギ薬局岡崎店', '2026-11-20', { paid_by: B }), r('スギ薬局 岡崎店', '2026-11-02', { split: 'u:' + A + ':70' }), r('スギ薬局', '2026-10-01', { category: '医療' })];
+  const hb = habitFor('ｽｷﾞ薬局 岡崎店', hist, members);
+  assert.equal(hb.n, 3);                 // 最近の3件だけ
+  assert.equal(hb.cat, '日用品');
+  assert.equal(hb.scope, 'shared');
+  assert.equal(hb.split, 'equal');       // 割り勘が2件(空は割り勘)
+  assert.equal(hb.who, A);               // A が2件
+  assert.equal(habitFor('スギ薬局', [hist[0]], members), null);   // 1件だけでは決めない
+  const mine = [r('デイ-エムエムドットコム', '2026-12-02', { scope: 'private', category: '趣味' }), r('デイエムエムドットコム', '2026-11-02', { scope: 'private', category: '趣味' })];
+  const h2 = habitFor('デイ-エムエムドットコム', mine, members);
+  assert.equal(h2.scope, 'private'); assert.equal(h2.split, null); assert.equal(h2.cat, '趣味');
+  assert.equal(habitFor('どこか', [r('どこか', '2026-12-01', { paid_by: 'muse' }), r('どこか', '2026-11-01', { paid_by: 'muse' })], members).who, null);   // 人でない払った人は使わない
+});

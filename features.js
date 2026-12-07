@@ -2,7 +2,7 @@
 // app.js から道具(st・sb・run など)を受け取って動く。画面は文字列で作り、app.js の render() が表示する。
 import { evFormHtml, evSheetHtml, eventsOn } from './calendar.js';
 import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, thisMonth, toNum, toast, today, val, who, yen, ymd } from './core.js';
-import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
+import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, habitFor, habitText, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
 import { infoHtml, paperHtml, rcptHtml, readPaper, readReceipts, rqRetry, splitByCategory } from './receipt.js';
 import { museHtml, museMail, museNotifyHtml, museNotifyText, openMuse, sendMuse } from './muse.js';
 import { cyClick, cyDayHtml, cyMuseHtml, cySetHtml, cySubmit, loadCycle } from './cycle.js';
@@ -20,6 +20,10 @@ export function setup(ctx) {
     if (e.target.dataset?.split) { const id = e.target.dataset.split, v = e.target.value, box = document.getElementById(id + 'Box'), u = document.getElementById(id + 'U'), n = document.getElementById(id + 'N');
       if (box) box.hidden = !/^[pa]:/.test(v); if (u) u.textContent = v.startsWith('a:') ? '円' : '%'; if (n) n.placeholder = v.startsWith('a:') ? '例:820' : '例:70'; }
     if (e.target.id === 'txScope') { const b = document.getElementById('txShareBox'); if (b) b.hidden = e.target.value !== 'shared'; }
+    // 手で選んだ項目は、あとからお店を入れても書きかえない
+    const sh = C.st.sheet;
+    if (sh?.type === 'txNew' && !habitBusy && (e.target.name === 'cat' || ['txScope', 'txSplit', 'txWho'].includes(e.target.id))) (sh.touched ||= {})[e.target.name === 'cat' ? 'cat' : e.target.id] = true;
+    if (e.target.id === 'txShop' && sh?.type === 'txNew' && !sh.edit && sh.kind !== 'income') applyHabit(e.target.value);
     if (e.target.dataset?.cyc) { const m = document.getElementById(e.target.dataset.cyc + 'Mon'); if (m) m.disabled = e.target.value !== 'yearly'; } });
   // カレンダーを左右にスワイプ:左へはらう=次の月(年)、右へはらう=前の月(年)。ページをめくる向き(iPhoneのカレンダーと同じ)
   let sx = 0, sy = 0, on = null;
@@ -36,6 +40,19 @@ export function setup(ctx) {
     C.render();
   }, { passive: true });
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
+}
+// 手入力:お店を入れたら(入力欄から離れたとき)、前回までの設定を、まだ手で選んでいない項目に入れる(2026-12-07)
+let habitBusy = false;
+function applyHabit(shop) {
+  const hb = habitFor(shop), note = document.getElementById('txHabit'), t = C.st.sheet.touched || {};
+  if (!hb) { if (note) note.hidden = true; return; }
+  habitBusy = true;
+  const set = (id, v) => { const el = document.getElementById(id); if (el && v && !t[id] && [...el.options].some(o => o.value === v)) { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); } };
+  const cat = learnedCat(shop) || hb.cat;   // お店ごとに覚えた分類があれば、それを先に使う
+  if (cat && !t.cat) { const r = document.querySelector(`input[name="cat"][value="${CSS.escape(cat)}"]`); if (r) r.checked = true; }
+  set('txScope', hb.scope); set('txSplit', hb.split); set('txWho', hb.who);
+  habitBusy = false;
+  if (note) { note.innerHTML = ic('tick') + habitText(hb); note.hidden = false; }
 }
 function calShift(n) {
   const st = C.st;
@@ -152,6 +169,10 @@ export async function loadTx(withFixed) {
   const [y, m] = mo.split('-').map(Number);
   st.tx = await run(sb().from('transactions').select('*').eq('household_id', h()).is('deleted_at', null).gte('date', mo + '-01').lt('date', ymd(new Date(y, m, 1)))
     .order('date', { ascending: false }).order('created_at', { ascending: false }));
+  // 前回までの設定を覚えるための、最近の支出の控え(お店のある分だけ。軽い列だけ)(2026-12-07)
+  const hist = await sb().from('transactions').select('shop,category,scope,split,paid_by,owner,date,created_at,kind').eq('household_id', h()).is('deleted_at', null)
+    .not('shop', 'is', null).neq('kind', 'income').order('date', { ascending: false }).limit(1500);
+  if (!hist.error) st.txHist = hist.data || [];
 }
 // 支払日:1〜31(31は末日)。その月にない日(2月30日など)は末日にする
 export const payDate = (mo, d) => { const [y, m] = mo.split('-').map(Number); return `${mo}-${pad(Math.min(d || 1, new Date(y, m, 0).getDate()))}`; };
@@ -196,7 +217,7 @@ export function applyCustomCats(rows) {
 export const isIncome = t => t?.kind === 'income';
 // 記録の入力欄の中身を控える(画面を描き直しても消えないように)
 function keepTx() {
-  const g = id => document.getElementById(id), o = { amt: val('txAmt'), shop: val('txShop'), date: val('txDate'), who: val('txWho') };
+  const g = id => document.getElementById(id), o = { amt: val('txAmt'), shop: val('txShop'), date: val('txDate'), who: val('txWho'), habitDone: true };   // 描き直しで、選んだ値を前回の設定で上書きしない
   const c = document.querySelector('input[name=cat]:checked')?.value; if (c) o.cat = c;
   if (g('txScope')) o.scope = val('txScope');
   if (g('txSplit')) { const r = readSplit('txSplit'); o.split = r.err ? '' : r.split ?? ''; }
@@ -579,7 +600,7 @@ export async function onClick(act, el) {
     case 'rqDel': await run(sb().from('receipt_queue').delete().eq('id', el.dataset.id), '読み取り待ちを取り消しました'); await reloadInbox(); C.render(); return true;
     case 'inboxOpen': { const i = st.inbox.find(x => x.id === id); if (!i) return true;
       if (i.items?.length) { st.sheet = { type: 'rcpt', id, form: true, inbox: id }; C.render(); return true; }
-      openSheet({ type: 'txNew', inbox: id, amt: i.amount, shop: i.merchant || '', date: inboxDate(i), cat: catFor(i), card: i.card }); return true; }
+      openSheet({ type: 'txNew', inbox: id, amt: i.amount, shop: i.merchant || '', date: inboxDate(i), cat: catFor(i), catLearned: !!learnedCat(i.merchant), card: i.card }); return true; }
     case 'inboxBulk': openSheet({ type: 'bulk' }); return true;
     case 'inboxIgnore': await run(sb().from('card_inbox').update({ status: 'ignored' }).eq('id', st.sheet.inbox), '記録しないことにしました');
       st.sheet = null; await reloadInbox(); C.render(); return true;

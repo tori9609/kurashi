@@ -2,7 +2,7 @@
 // ---------- レシート ----------
 import { C, CATS, closeBtn, err, field, h, ic, md, memberOpts, sb, sheetWrap, toast, today, yen } from './core.js';
 import { reloadInbox } from './features.js';
-import { inboxDate } from './kakeibo.js';
+import { habitFor, inboxDate } from './kakeibo.js';
 export const catsOf = i => [...new Set((i.items || []).map(x => x.category))];
 // 品目を分類ごとにまとめる。品目の合計と支払額の差(税・値引きの読み違いなど)は、いちばん大きい分類に入れる
 export function splitByCategory(items, total) {
@@ -135,9 +135,11 @@ export const infoHtml = () => sheetWrap(C.st.sheet.title, `<p class="muted" styl
   <p class="muted hint" style="margin:0;font-size:0.8125rem">明るい場所で、レシート全体が入るように撮り直すと読めることがあります。</p>${closeBtn()}`);
 export function rcptHtml() {
   const { st, esc } = C, i = (st.inbox || []).find(x => x.id === st.sheet.id); if (!i) return '';
-  const sum = i.items.reduce((a, x) => a + x.price, 0);
+  const sum = i.items.reduce((a, x) => a + x.price, 0), hb = habitFor(i.merchant);   // 前回までの見せる範囲・払った人
+  const so = (v, l) => `<option value="${v}" ${(hb?.scope || 'shared') === v ? 'selected' : ''}>${l}</option>`;
   return sheetWrap(`${esc(i.merchant)} ${yen(i.amount)}`, `<form class="stack" data-form="rcpt" novalidate>
-    ${field('rcScope', '見せる範囲', '<select id="rcScope"><option value="shared">ふたりの支出(精算の対象)</option><option value="private">自分だけ(相手には見えません)</option></select>')}
+    ${field('rcScope', '見せる範囲', `<select id="rcScope">${so('shared', 'ふたりの支出(精算の対象)')}${so('private', '自分だけ(相手には見えません)')}</select>`)}
+    ${hb && (hb.scope || hb.who) ? `<p class="muted" style="margin:0;font-size:0.8125rem">${ic('tick')}${hb.n}回分の記録から、${[hb.scope && '見せる範囲', hb.who && '払った人'].filter(Boolean).join('・')}を前回までと同じにしました</p>` : ''}
     <p class="muted" style="margin:0">${md(inboxDate(i))}・${esc(i.card)}${i.note ? `<br><span style="color:var(--red)">${esc(i.note)}</span>` : ''}</p>
     ${i.receipt_path ? (st.sheet.photo ? `<img class="rphoto" src="${esc(st.sheet.photo)}" alt="レシートの写真">` : `<button type="button" class="btn" data-act="photoShow" data-path="${esc(i.receipt_path)}">${ic('receipt')}写真を見る(品目と見比べる)</button>`) : ''}
     <div class="items">${i.items.map((x, n) => `<div class="irow" data-i="${n}">
@@ -145,7 +147,7 @@ export function rcptHtml() {
       <input type="text" class="iprice" inputmode="numeric" value="${x.price}" aria-label="金額">
       <select class="icat" aria-label="分類">${CATS.map(c => `<option ${c === x.category ? 'selected' : ''}>${c}</option>`).join('')}</select></div>`).join('')}</div>
     <p class="muted hint" style="margin:0;font-size:0.8125rem">品目の合計 ${yen(sum)}${sum !== i.amount ? `(支払額との差 ${yen(i.amount - sum)} は、いちばん大きい分類に「調整」として入れます)` : ''}</p>
-    ${field('rcWho', '払った人', `<select id="rcWho">${memberOpts(st.me.user_id)}</select>`)}
+    ${field('rcWho', '払った人', `<select id="rcWho">${memberOpts(hb?.who || st.me.user_id)}</select>`)}
     <p class="err" id="err" hidden></p>
     <button class="btn primary" type="submit">分類ごとに分けて記録する</button>
     <button class="btn" type="button" data-act="inboxIgnore">家計簿に記録しない(仕事・アパートの分など)</button>${closeBtn('やめる')}</form>`);

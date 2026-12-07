@@ -26,6 +26,11 @@ document.addEventListener('focusout', nudge);
 window.addEventListener('pageshow', nudge);
 window.addEventListener('orientationchange', nudge);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
+// 上の見出し:読み進めたら細い1行にする(行ったり来たりしないよう、縮める位置と戻す位置をずらす)
+window.addEventListener('scroll', () => {
+  const y = window.scrollY, root = document.documentElement, on = root.classList.contains('compact');
+  if (!on && y > 56) root.classList.add('compact'); else if (on && y < 8) root.classList.remove('compact');
+}, { passive: true });
 const COLORS = { shared: '#1F8A5B' };
 const AISLES = [
   ['野菜・果物', ['キャベツ','玉ねぎ','にんじん','じゃがいも','トマト','レタス','きのこ','ねぎ','もやし','バナナ','りんご','みかん']],

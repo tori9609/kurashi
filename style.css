@@ -375,3 +375,13 @@ input.big{font-size:1.5rem;font-weight:700;min-height:56px}
 /* 下のメニューのずれ直し(app.js の fixBars が --bar-shift を入れる)(2026-12-07) */
 .tabbar,.addbar{transform:translateY(var(--bar-shift,0px))}
 html,body{overscroll-behavior-y:none}
+/* 上の見出しの固定(2026-12-07):一番上では大きな見出し、読み進めると細い1行に縮めて上に残す(iPhoneの標準アプリと同じ形) */
+.screen>.head{position:sticky;top:0;z-index:7;margin:calc(-1 * (env(safe-area-inset-top,0px) + 20px)) -16px 0;padding:calc(env(safe-area-inset-top,0px) + 20px) 16px 6px;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid transparent;transition:padding .18s,border-color .18s}
+.screen>.head h1{transition:font-size .18s}
+html.compact .screen>.head{padding:calc(env(safe-area-inset-top,0px) + 6px) 16px 6px;border-bottom-color:var(--line);align-items:center}
+html.compact .screen>.head>div:first-child{display:flex;align-items:center;gap:8px;min-width:0}
+html.compact .screen>.head h1{font-size:1.0625rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.compact .screen>.head small:not(:has(.back)){display:none}
+html.compact .screen>.head .iconbtn,html.compact .screen>.head .avatar{width:36px;height:36px}
+html.compact .screen>.head .pill{min-height:36px}

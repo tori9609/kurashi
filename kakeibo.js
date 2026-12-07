@@ -15,6 +15,23 @@ const GUESS = [
   ['通信', ['docomo', 'ドコモ', 'au ', 'KDDI', 'ソフトバンク', 'SoftBank', '楽天モバイル', 'ahamo', 'povo']],
   ['食費', ['イオン', 'AEON', 'スーパー', 'ドミー', 'アピタ', 'ピアゴ', 'バロー', 'フィール', 'ヤマナカ', '業務スーパー', 'セブン', 'ローソン', 'ファミリーマート', 'ミニストップ', 'コストコ', 'マックスバリュ', 'フレッシュ']],
 ];
+// 前回までと同じ設定(2026-12-07):同じお店・名前が似たお店の最近3件のうち、2件以上でそろった値を初期設定にする
+// 分類・見せる範囲・負担の分け方・払った人を見る。そろっていない項目は使わない(いつもの初期設定のまま)
+export const shopNorm = x => String(x || '').normalize('NFKC').toLowerCase().replace(/[\s・,.\-_/()()「」【】*#]/g, '');
+export function habitFor(shop, list = C.st.txHist || C.st.tx || [], members = C.st.members || []) {
+  const k = shopNorm(shop); if (k.length < 2) return null;
+  const like = x => x === k || (Math.min(x.length, k.length) >= 3 && (x.includes(k) || k.includes(x)));
+  const same = list.filter(t => t.shop && !isIncome(t) && !t.deleted_at && like(shopNorm(t.shop)))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 3);
+  if (same.length < 2) return null;
+  const pick = (rows, f) => { const c = new Map(); rows.forEach(t => { const v = f(t); if (v != null) c.set(v, (c.get(v) || 0) + 1); });
+    const top = [...c].sort((a, b) => b[1] - a[1])[0]; return top && top[1] >= 2 ? top[0] : null; };
+  const scope = pick(same, t => t.scope), cat = pick(same, t => t.category), who = pick(same, t => t.paid_by);
+  const split = scope === 'shared' ? pick(same, t => t.scope === 'shared' ? (t.split || 'equal') : null) : null;
+  const out = { n: same.length, cat: CATS.includes(cat) ? cat : null, scope, split, who: members.some(m => m.user_id === who) ? who : null };
+  return out.cat || out.scope || out.split || out.who ? out : null;
+}
+export const habitText = hb => `${hb.n}回分の記録から、${[hb.cat && '分類', hb.scope && '見せる範囲', hb.split && '分け方', hb.who && '払った人'].filter(Boolean).join('・')}を前回までと同じにしました`;
 export function guessCat(shop) {
   const s = String(shop || ''), past = (C.st.tx || []).find(t => t.shop && t.shop === s);
   if (past) return past.category;
@@ -303,6 +320,10 @@ const reqField = (id, label, inner) => `<div class="field req"><label for="${id}
 export function txFormHtml() {
   const { st, esc } = C, s = st.sheet, t = s.edit ? (st.tx || []).find(x => x.id === s.edit) : null;
   const kind = s.kind || (t ? t.kind || 'expense' : 'expense'), inc = kind === 'income', cats = inc ? INCOME_CATS : CATS;
+  if (!t && !inc && s.shop && !s.habitDone) {   // 新しい支出:お店がわかっていれば、前回までの設定を初期設定にする
+    s.habitDone = true; const hb = habitFor(s.shop);
+    if (hb) { s.habit = hb; if (hb.cat && !s.catLearned) s.cat = hb.cat; if (!s.scope && hb.scope) s.scope = hb.scope; if (s.split === undefined && hb.split) s.split = hb.split; if (!s.who && hb.who) s.who = hb.who; }
+  }
   const def = cats.includes(s.cat) ? s.cat : inc ? '給与' : '食費';
   const date = s.date || (st.kb.month === thisMonth() ? today() : st.kb.month + '-01');
   const mine = !t || t.owner === st.me.user_id, scope = s.scope || t?.scope || (inc ? 'private' : 'shared');   // 収入は、初めは自分だけ
@@ -311,6 +332,7 @@ export function txFormHtml() {
   return sheetWrap(t ? '記録を直す' : s.inbox ? 'カード利用を家計簿に記録' : inc ? '収入を記録' : '支出を記録', `<form class="stack" data-form="tx" novalidate>
     ${s.inbox ? '' : `<div class="seg two-seg" role="group" aria-label="支出か収入か">${kd('expense', '支出')}${kd('income', '収入')}</div>`}
     ${s.inbox ? `<p class="muted" style="margin:0">${esc(s.card || 'カード')}で払った分です。</p>` : ''}
+    <p class="muted" id="txHabit" style="margin:0;font-size:0.8125rem" ${s.habit && !inc ? '' : 'hidden'}>${s.habit ? ic('tick') + habitText(s.habit) : ''}</p>
     ${reqField('txAmt', '金額(円)', `<input id="txAmt" class="big" type="text" inputmode="numeric" maxlength="9" placeholder="例:1280" value="${s.amt || ''}" required>`)}
     <fieldset class="chips req"><legend>分類<span class="reqmark">必須</span></legend>${cats.map(c => `<label><input type="radio" name="cat" value="${esc(c)}" ${c === def ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')}
       ${s.catAdd ? '' : `<button type="button" class="chipadd" data-act="catAddOpen">＋ 分類を足す</button>`}</fieldset>

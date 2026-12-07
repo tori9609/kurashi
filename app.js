@@ -8,6 +8,24 @@ import * as F from './features.js';
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 
 const $app = document.getElementById('app');
+
+// 下のメニューのずれ直し(2026-12-07)
+// iPhoneのホーム画面アプリでは、キーボードを閉じたあとや、アプリに戻ったあと、入力シートを閉じたあとに、
+// 画面の高さの計算が元に戻らず、下に固定したメニューが画面の途中に浮くことがある。
+// 見えている画面の下端(visualViewport)と、固定の基準(innerHeight)の差だけ、メニューを下へずらして合わせる。
+function fixBars() {
+  const vv = window.visualViewport; if (!vv) return;
+  const gap = Math.round(vv.height + vv.offsetTop - window.innerHeight);   // 正:メニューが浮いている分
+  const kb = document.activeElement?.matches?.('input, textarea, select');   // キーボードが出ている間は動かさない
+  document.documentElement.style.setProperty('--bar-shift', !kb && gap > 0 ? gap + 'px' : '0px');
+}
+function nudge() { setTimeout(() => { window.scrollTo(window.scrollX, window.scrollY); fixBars(); }, 60); }   // 高さを計算し直させる
+window.visualViewport?.addEventListener('resize', fixBars);
+window.visualViewport?.addEventListener('scroll', fixBars);
+document.addEventListener('focusout', nudge);
+window.addEventListener('pageshow', nudge);
+window.addEventListener('orientationchange', nudge);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
 const COLORS = { shared: '#1F8A5B' };
 const AISLES = [
   ['野菜・果物', ['キャベツ','玉ねぎ','にんじん','じゃがいも','トマト','レタス','きのこ','ねぎ','もやし','バナナ','りんご','みかん']],
@@ -253,6 +271,7 @@ function render() {
   helpButton(r);
   saveSnap();
   const inp = document.getElementById('add'); if (inp && st.keepFocus) { inp.focus(); st.keepFocus = false; }
+  fixBars();
 }
 
 // 説明文は「？」を押したときだけ出す(設定の画面と、入力の画面はいつも出す)

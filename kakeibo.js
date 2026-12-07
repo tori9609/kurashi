@@ -116,7 +116,9 @@ export function settle() {
   });
   const bal = st.members.map(m => { const pd = paid[m.user_id] || 0, share = owe[m.user_id] || 0; return { m, paid: pd, share, diff: pd - share }; });
   const custom = shared.some(t => parseSplit(t.split) || t.split === 'deal' || t.repaid_amount);
-  return { total, bal, custom };
+  // 払った人がメンバー(人)にいない支出(AIのMuseが払った人になっている、退出した人など)。精算から漏れるので知らせる
+  const stray = shared.filter(t => !st.members.some(m => m.user_id === t.paid_by));
+  return { total, bal, custom, stray };
 }
 export const sharedTotal = () => settle().total;
 // 今月あと使える額:予算の合計 − ふたりの支出 − これから払う固定費(予算のある分類だけ)を、今日を含む残りの日数で割る
@@ -250,7 +252,7 @@ function kbYear() {
 }
 function kbList() {
   const { st, esc } = C, tx = st.tx || [];
-  const { total, bal, custom } = settle();
+  const { total, bal, custom, stray } = settle();
   const priv = tx.filter(t => t.scope === 'private' && !isIncome(t)).reduce((a, t) => a + t.amount, 0);
   const inc = tx.filter(isIncome), me = st.me.user_id, sumOf = a => a.reduce((x, t) => x + t.amount, 0);
   const myIn = sumOf(inc.filter(t => t.paid_by === me)), myOut = sumOf(tx.filter(t => !isIncome(t) && t.paid_by === me)), bal0 = myIn - myOut;
@@ -264,6 +266,7 @@ function kbList() {
       ? (Math.round(sorted[1].diff) > 0 ? `<b>${esc(sorted[0].m.display_name)}さん → ${esc(sorted[1].m.display_name)}さんに ${yen(sorted[1].diff)}</b> 払うと${custom ? '決めた負担どおり' : '半分ずつ'}になります` : `ちょうど${custom ? '決めた負担どおり' : '半分ずつ'}です`)
       : bal.map(b => `${esc(b.m.display_name)}:${b.diff >= 0 ? '+' : '−'}${yen(Math.abs(b.diff))}`).join(' / ');
     settleHtml = `<section class="card"><h2>精算(ふたりの支出を負担の分け方どおりに割る)</h2>
+      ${stray.length ? `<p class="banner warn" role="status">払った人がメンバー(人)にいない支出が${stray.length}件あります(${esc([...new Set(stray.map(t => C.nameOf(t.paid_by)))].join('・'))})。精算に入らないので、払った人を直してください</p>` : ''}
       ${bal.map(b => `<p style="margin:0">${esc(b.m.display_name)}さん:払った ${yen(Math.round(b.paid))}・負担 ${yen(Math.round(b.share))}</p>`).join('')}
       ${tx.some(t => t.repaid_amount && t.scope === 'shared') ? '<p class="muted" style="margin:0;font-size:0.8125rem">「払った」は、その場で返してもらった額をやりとりしたあとの額です。</p>' : ''}<p style="margin:0">${msg}</p>
       ${settled ? `<p class="muted" style="margin:0">${new Date(settled.settled_at).toLocaleDateString('ja-JP')}に${esc(C.nameOf(settled.settled_by))}さんが精算済みにしました</p><button class="btn" data-act="unsettle">精算済みを取り消す</button>`

@@ -54,3 +54,84 @@ test('レシートの分類分け:合計は必ずレシートの金額に合う'
   assert.equal(r.find(x => x.category === '日用品').amount, 340);   // 差は金額の大きい分類に寄せる
   assert.deepEqual(splitByCategory([], 100), []);
 });
+
+// ---------- からだの記録の日付計算(2026-12-07) ----------
+import { cycleStats, predict, dayMarks, shareItems, shareLines, addD, diffD } from '../cycle.js';
+const P = (...ds) => ds.map(([s, e]) => ({ start_date: s, end_date: e || null }));
+
+test('日付の足し引きは月・年・うるう年をまたげる', () => {
+  assert.equal(addD('2026-12-30', 5), '2027-01-04');
+  assert.equal(addD('2028-02-28', 1), '2028-02-29');
+  assert.equal(diffD('2026-11-14', '2026-12-12'), 28);
+});
+
+test('周期の平均は最近6回まで、15〜60日の外(つけ忘れ)は数えない', () => {
+  const st = cycleStats(P(['2026-06-01'], ['2026-06-30'], ['2026-07-28'], ['2026-10-20'], ['2026-11-19']), { def_cycle: 28 });
+  assert.deepEqual(st.lens, [29, 28, 30]);   // 7/28→10/20 の84日は除く
+  assert.equal(st.avg, 29);
+  assert.equal(cycleStats([], { def_cycle: 30 }).avg, 30);   // 記録がないうちは設定の値
+});
+
+test('生理の日数は終わりの日を記録した回の平均、なければ設定の値', () => {
+  assert.equal(cycleStats(P(['2026-10-01', '2026-10-05'], ['2026-10-29', '2026-11-04'])).periodLen, 6);   // 5日と7日
+  assert.equal(cycleStats(P(['2026-10-01']), { def_len: 4 }).periodLen, 4);
+});
+
+test('次の予定日・排卵日の目安・妊娠しやすい時期・PMSを出す', () => {
+  const pr = predict(P(['2026-10-17', '2026-10-21'], ['2026-11-14', '2026-11-18']), '2026-12-07', { def_cycle: 28, def_len: 5 });
+  assert.equal(pr.st.avg, 28);
+  assert.equal(pr.next.start, '2026-12-12');
+  assert.equal(pr.next.end, '2026-12-16');
+  assert.equal(pr.next.ov, '2026-11-28');           // 予定日の14日前
+  assert.equal(pr.next.fertileStart, '2026-11-23');  // 排卵日の5日前から
+  assert.equal(pr.next.fertileEnd, '2026-11-29');    // 1日後まで
+  assert.equal(pr.next.pmsStart, '2026-12-05');      // 予定日の7日前から
+  assert.equal(pr.list[1].start, '2027-01-09');      // 年をまたぐ
+  assert.equal(pr.curDay, 24);
+  assert.equal(pr.inPeriod, false);
+});
+
+test('予定日を過ぎたら遅れの日数、15日以上過ぎたら記録のつけ忘れとみて先へ送る', () => {
+  const late = predict(P(['2026-11-01']), '2026-12-02', { def_cycle: 28 });
+  assert.equal(late.next.start, '2026-11-29');
+  assert.equal(late.late, 3);
+  const stale = predict(P(['2026-09-01']), '2026-12-07', { def_cycle: 28 });
+  assert.equal(stale.late, 0);
+  assert.equal(stale.stale, true);
+  assert.ok(stale.next.start >= '2026-12-07');
+});
+
+test('終わりを記録していなければ、開始から10日までは生理中とみる', () => {
+  assert.equal(predict(P(['2026-12-03']), '2026-12-07').inPeriod, true);
+  assert.equal(predict(P(['2026-12-03']), '2026-12-07').curDay, 5);
+  assert.equal(predict(P(['2026-12-03', '2026-12-06']), '2026-12-07').inPeriod, false);
+});
+
+test('カレンダーの印:記録した生理・予定・妊娠しやすい時期', () => {
+  const ps = P(['2026-10-17', '2026-10-21'], ['2026-11-14', '2026-11-18']), t = '2026-12-07', pr = predict(ps, t, {});
+  assert.ok(dayMarks('2026-11-15', pr, t).has('per'));
+  assert.ok(dayMarks('2026-12-13', pr, t).has('pred'));
+  assert.ok(dayMarks('2026-11-28', pr, t).has('ov'));
+  assert.ok(dayMarks('2026-11-25', pr, t).has('fer'));
+  assert.ok(!dayMarks('2026-11-25', pr, t, { show_fertile: false }).has('fer'));
+});
+
+test('相手に見せる分は、見せるにした項目だけ(基本は何も見せない)', () => {
+  const pr = predict(P(['2026-11-14', '2026-11-18']), '2026-12-07', {}), days = [{ date: '2026-12-07', pain: 2, mood: 'だるい', symptoms: ['腹痛'], memo: '秘密のメモ', temp: 36.5, pill: true }];
+  assert.deepEqual(shareItems({}, pr, days, '2026-12-07'), {});
+  const it = shareItems({ share_period: true, share_cond: true }, pr, days, '2026-12-07');
+  assert.deepEqual(Object.keys(it).sort(), ['cond', 'period']);
+  assert.ok(!JSON.stringify(it).includes('秘密のメモ'));   // メモは見せない
+  assert.ok(!('temp' in it) && !('pill' in it) && !('fertile' in it));
+  assert.match(shareLines(it, '2026-12-07')[0], /12\/12\(土\)ごろ/);
+});
+
+// ---------- AIのメンバー(Muse)は割り勘・精算に入れない(2026-12-07) ----------
+test('精算は人のメンバーだけで割り、AIが払った人になっている支出は知らせる', () => {
+  const M = '33333333-3333-3333-3333-333333333333';
+  C.st = { members, tx: [tx({ amount: 3000 }), tx({ paid_by: M, amount: 900 })] };   // members は人だけ(app.js が Muse を外す)
+  const r = settle(), d = Object.fromEntries(r.bal.map(x => [x.m.user_id, Math.round(x.diff)]));
+  assert.equal(r.bal.length, 2);
+  assert.equal(d[A], 3000 - 1950);   // 3900円を2人で割る(3人では割らない)
+  assert.equal(r.stray.length, 1);
+});

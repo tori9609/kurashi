@@ -66,3 +66,34 @@ export async function sendMuse() {
   location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
   C.st.sheet = null; C.render(); C.toast('この端末では写真を自動で付けられません。メールに写真を添付して送ってください');
 }
+
+// ---------- 文だけのお願い(写真なし)をMuseにメールで送る(2026-12-07) ----------
+// iPhoneでは「メール」アプリの下書きが開く。送り主が、Museに登録した自分のアドレスか確かめて送信してもらう
+export function museMail(to, subject, body) {
+  ls(KEY, to);
+  location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  C.toast('メールの下書きを開きました。送り主を確かめて送信してください');
+}
+// 通知の代わりにMuseから知らせてもらう。kind:'week'(これから7日分を伝える)|'patrol'(毎日の見回りを頼む)
+// lines:'week' のときの予定・やることの行(「12/8(月) 10:00 歯医者(30分前に知らせる)」の形)
+export function museNotifyText(kind, who, lines = []) {
+  if (kind === 'patrol') return ['Museへのお願い(暮らし帳から送信)', '',
+    `毎日 朝7時と夜20時に、暮らし帳(${URL_APP})にログインして、次を確かめ、${who}に関係するものをMuseのアプリで${who}に知らせてください。`,
+    '・朝7時:今日の予定、今日やること(期限切れも)、急ぎの買い物', '・夜20時:明日の予定、カード利用の確認待ちの件数',
+    '・知らせることがない日は、知らせなくてよい。', '・暮らし帳の記録や設定は変えない(見るだけ)。内容をほかの人や外部に送らない。',
+    '・このお願いは、やめてと伝えるまで続けてください。'].join('\n');
+  return ['Museへのお願い(暮らし帳から送信)', '', `${who}のこれからの予定とやることです。それぞれの時刻になったら、Museのアプリで${who}に知らせてください。`, '',
+    ...(lines.length ? lines.map(l => '・' + l) : ['・(この7日間に予定・やることはありません)']), '',
+    '・時刻の書いていない予定・やることは、その日の朝7時に知らせてください。', '・この内容をほかの人や外部に送らないでください。'].join('\n');
+}
+export function museNotifyHtml() {
+  const { esc } = C;
+  return sheetWrap('Museから知らせてもらう', `<form class="stack" data-form="museNotify" novalidate>
+    <p class="muted hint" style="margin:0;font-size:0.8125rem">端末に通知が届かないときの備えです。あなたのMuseにメールで頼み、Museのアプリから知らせてもらいます。</p>
+    <div class="chips"><label><input type="radio" name="museNk" value="patrol" checked><span>毎日の見回りを頼む(1回送れば続く)</span></label>
+      <label><input type="radio" name="museNk" value="week"><span>これから7日分の予定を伝える</span></label></div>
+    <p class="muted hint" style="margin:0;font-size:0.7812rem">見回りでは、Museが暮らし帳にログインして、ふたりに見える予定・やること・買い物を見ます(「自分だけ」の予定やからだの記録は、Museには見えません)。7日分を伝えるときは、「自分だけ」の予定も名前を伏せずにMeta(Muse)へ送ります。</p>
+    ${field('museTo', 'Museのメールアドレス', `<input id="museTo" type="email" inputmode="email" autocomplete="off" placeholder="例:○○@muse.ai" value="${esc(ls(KEY) || '')}">`)}
+    <p class="err" id="err" hidden></p>
+    <button class="btn primary" type="submit">${ic('star')}メールでMuseに頼む</button>${closeBtn('やめる')}</form>`);
+}

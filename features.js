@@ -1,17 +1,19 @@
 // ふたりの暮らし帳 第2段階(予定・家事)と第3段階(家計簿)。2026-11-20
 // app.js から道具(st・sb・run など)を受け取って動く。画面は文字列で作り、app.js の render() が表示する。
-import { evFormHtml, evSheetHtml } from './calendar.js';
+import { evFormHtml, evSheetHtml, eventsOn } from './calendar.js';
 import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, thisMonth, toNum, toast, today, val, who, yen, ymd } from './core.js';
 import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
 import { infoHtml, paperHtml, rcptHtml, readPaper, readReceipts, rqRetry, splitByCategory } from './receipt.js';
-import { museHtml, openMuse, sendMuse } from './muse.js';
-import { doSearch, has, loadWidget, pushOff, pushOn, runStatus, setMonthStart, widgetScript } from './settings.js';
+import { museHtml, museMail, museNotifyHtml, museNotifyText, openMuse, sendMuse } from './muse.js';
+import { cyClick, cyDayHtml, cyMuseHtml, cySetHtml, cySubmit, loadCycle } from './cycle.js';
+import { doSearch, ensurePush, has, loadNotes, loadWidget, notesHtml, openNotes, pushOff, pushOn, pushReason, runStatus, setMonthStart, widgetScript } from './settings.js';
 export * from './core.js';
 export * from './settings.js';
 export * from './calendar.js';
 export * from './kakeibo.js';
 export * from './receipt.js';
 export * from './muse.js';
+export * from './cycle.js';
 export function setup(ctx) {
   Object.assign(C, ctx);   // 道具は core.js の C に入れて、ほかのファイルからも使う
   document.addEventListener('change', e => { if (e.target.id === 'rcptFile') readReceipts([...e.target.files]); if (e.target.id === 'paperFile') readPaper(e.target.files[0]); if (e.target.id === 'museRcpt') openMuse('receipt', e.target.files[0]); if (e.target.id === 'musePaper') openMuse('paper', e.target.files[0]); if (e.target.id === 'wgMonthStart') setMonthStart(Number(e.target.value));
@@ -58,6 +60,9 @@ export async function loadFeatures() {
   st.customCats = cc.error ? [] : cc.data || []; applyCustomCats(st.customCats);
   initState();
   await loadTx(true); await reloadInbox();
+  // からだの記録・お知らせ箱・通知の登録の確かめ(まだSQL追加分28の前でも、ほかの画面は動くように)
+  await Promise.all([loadCycle().catch(() => {}), loadNotes().catch(() => { st.notes = null; })]);
+  ensurePush().catch(() => {});
 }
 // 画面の状態(圏外で端末の控えから始めるときにも使う)
 export function initState() {
@@ -270,13 +275,15 @@ function choreSheetHtml() {
 // ---------- シート(下から出る画面) ----------
 export function sheetHtml() {
   const t = C.st.sheet?.type;
-  return ({ evNew: evFormHtml, ev: evSheetHtml, choreNew: choreFormHtml, chore: choreSheetHtml, txNew: txFormHtml, tx: txSheetHtml, goalAdd: goalAddHtml, confirm: confirmHtml, bulk: bulkHtml, rcpt: rcptHtml, info: infoHtml, quick: quickHtml, fix: fixSheetHtml, deadline: deadlineHtml, paper: paperHtml, muse: museHtml }[t] || (() => ''))();
+  return ({ evNew: evFormHtml, ev: evSheetHtml, choreNew: choreFormHtml, chore: choreSheetHtml, txNew: txFormHtml, tx: txSheetHtml, goalAdd: goalAddHtml, confirm: confirmHtml, bulk: bulkHtml, rcpt: rcptHtml, info: infoHtml, quick: quickHtml, fix: fixSheetHtml, deadline: deadlineHtml, paper: paperHtml, muse: museHtml, cyDay: cyDayHtml, cySet: cySetHtml, cyMuse: cyMuseHtml, notes: notesHtml, museNotify: museNotifyHtml }[t] || (() => ''))();
 }
 function openSheet(s) { C.st.sheet = { form: true, ...s }; C.render(); }
 
 // ---------- 入力の送信 ----------
 export async function onSubmit(f) {
   const { st, run } = C, me = st.me;
+  if (f.startsWith('cy')) return cySubmit(f);
+  if (f === 'museNotify') return museNotifySubmit();
   if (f === 'ev') {
     const title = val('evTitle'), date = val('evDate');
     if (!title || !date) return err('タイトルと日付を入れてください');
@@ -437,6 +444,7 @@ export async function onSubmit(f) {
 // ---------- ボタン ----------
 export async function onClick(act, el) {
   const { st, run } = C, me = st.me, id = el.dataset.id;
+  if (act.startsWith('cy') && await cyClick(act, el)) return true;
   switch (act) {
     case 'calDay': {   // 1回目で日を選ぶ。選んでいる日をもう一度押すと、その日の予定を追加
       if (st.cal.sel === el.dataset.d && st.cal.view !== 'year') { openSheet({ type: 'evNew' }); return true; }
@@ -451,6 +459,8 @@ export async function onClick(act, el) {
     case 'evNew': openSheet({ type: 'evNew' }); return true;
     case 'quickAdd': openSheet({ type: 'quick' }); return true;
     case 'museSend': await sendMuse(); return true;
+    case 'notes': await openNotes(); return true;
+    case 'museNotify': openSheet({ type: 'museNotify' }); return true;
     case 'quickGo': {   // 真ん中の「＋」から:その画面へ移ってから入力を開く
       const go = { ev: ['calendar', { type: 'evNew' }], todo: ['chores', { type: 'choreNew' }], tx: ['kakeibo', { type: 'txNew' }], inc: ['kakeibo', { type: 'txNew', kind: 'income' }], shop: ['shopping', null] }[el.dataset.to];
       if (!go) return true;
@@ -581,7 +591,8 @@ export async function onClick(act, el) {
     case 'pushOn': await pushOn(); return true;
     case 'pushOff': await pushOff(); return true;
     case 'pushTest': { const { data, error } = await sb().functions.invoke('push', { body: { action: 'test' } });
-      C.toast(error ? '送れませんでした' : data?.sent ? 'テスト通知を送りました(数秒で届きます)' : '送れませんでした。「通知を止める」→「受け取る」をやり直してください'); return true; }
+      const ng = (data?.results || []).find(r => !(r.status >= 200 && r.status < 300));
+      C.toast(error ? '送れませんでした(通知係に届きません)' : data?.sent ? `テスト通知を送りました(数秒で届きます)${ng ? '。ほかの端末:' + pushReason(ng) : ''}` : ng ? pushReason(ng) : 'この端末の登録が見つかりません。「通知を止める」→「受け取る」をやり直してください'); return true; }
     case 'notifyPref': { const k = el.dataset.k, v = el.checked; C.st.push.prefs[k] = v;
       await run(sb().from('notify_prefs').upsert({ user_id: me.user_id, [k]: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }), v ? '通知をオンにしました' : '通知をオフにしました'); return true; }
     case 'goEv': { const d0 = el.dataset.d, [y, m] = d0.split('-').map(Number); st.cal = { y, m: m - 1, sel: d0 }; location.hash = '#calendar'; return true; }
@@ -613,4 +624,18 @@ export async function onClick(act, el) {
     case 'goalDelYes': await run(sb().from('goals').update({ deleted_at: new Date().toISOString() }).eq('id', id), 'ゴミ箱に移しました(7日間は「設定 → ゴミ箱」から戻せます)'); st.sheet = null; await loadFeatures(); C.render(); return true;
   }
   return false;
+}
+
+// Museから知らせてもらう(通知が届かないときの備え)(2026-12-07)
+async function museNotifySubmit() {
+  const st = C.st, to = val('museTo'), kind = document.querySelector('input[name="museNk"]:checked')?.value || 'patrol';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return err('Museのメールアドレスを入れてください');
+  const me = st.me.user_id, lines = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(); d.setDate(d.getDate() + i); const ds = ymd(d);
+    for (const e of eventsOn(ds)) if (!e.for_user || e.for_user === me) lines.push(`${md(ds)} ${e.time ? e.time.slice(0, 5) + ' ' : ''}${e.title}${e.remind_min != null ? `(${e.remind_min >= 60 ? e.remind_min / 60 + '時間' : e.remind_min + '分'}前に知らせる)` : ''}`);
+    for (const c of (st.chores || []).filter(c => !c.archived && c.freq === 'once' && c.due === ds && !c.last_done)) lines.push(`${md(ds)} やること:${c.name}(期限)`);
+  }
+  museMail(to, kind === 'patrol' ? 'Museへのお願い:暮らし帳の毎日の見回り' : 'Museへのお願い:これからの予定のお知らせ', museNotifyText(kind, st.me.display_name || '私', lines));
+  st.sheet = null; C.render(); return true;
 }

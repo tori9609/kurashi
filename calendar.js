@@ -15,7 +15,8 @@ export const eventsOn = ds => (C.st.events || []).filter(e => occurs(e, ds)).sor
 const evColor = e => e.source === 'claude' ? CLAUDE_COLOR : e.for_user ? C.colorOf(e.for_user) : SHARED_COLOR;
 const SRC = { google: 'Google', iphone: 'iPhone' };
 // Claude が入れた予定は、暮らし帳で書いた予定と同じように直したり消したりできる(取り込みとは扱わない)
-const imported = e => e.source && e.source !== 'app' && e.source !== 'claude';
+// 取り込んだ予定(Google・iPhone)は元のカレンダーで直す。TimeTreeから移した予定は移行済みなので、暮らし帳で直したり消したりできる
+const imported = e => e.source && !['app', 'claude', 'timetree'].includes(e.source);
 export const timeText = e => e.time ? e.time.slice(0, 5) + (e.end_time ? '〜' + e.end_time.slice(0, 5) : '') : '終日';
 export const repText = r => !r ? '' : r.startsWith('weekly') ? `毎週${r.split(':')[1].split(',').map(n => W[n]).join('・')}曜日` : `毎月${r.split(':')[1]}日`;
 export const evRow = e => `<button class="row" data-act="evOpen" data-id="${e.id}" ${edge(e.for_user)}><span class="dot" style="background:${evColor(e)}"></span>
@@ -46,7 +47,8 @@ export function viewCalendar() {
     <button class="btn text" data-act="evNew">＋ ${md(sel)}に予定を追加</button>
     <p class="muted hint" style="margin:0 0 8px;font-size:0.75rem">選んでいる日をもう一度押しても追加できます。</p></section>
   <label class="btn icon-left">${ic('doc')}紙のお知らせから予定を作る<input id="paperFile" type="file" accept="image/*" hidden></label>
-  <p class="muted hint" style="margin:-4px 4px 0;font-size:0.7812rem">学校や病院のお知らせ・予約票を撮ると、日付と予定を読み取ります。登録の前に確かめられます。</p></main>`;
+  <p class="muted hint" style="margin:-4px 4px 0;font-size:0.7812rem">学校や病院のお知らせ・予約票を撮ると、日付と予定を読み取ります。登録の前に確かめられます。</p>
+  <label class="btn text icon-left" style="cursor:pointer">${ic('star')}Museに頼む<input id="musePaper" type="file" accept="image/*" hidden></label></main>`;
 }
 
 // 1年分の一覧:12か月の小さなカレンダー。予定のある日に印、押すとその日へ

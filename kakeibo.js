@@ -276,7 +276,8 @@ function kbList() {
     <p class="muted hint" style="margin:0;font-size:0.75rem">AIが${rb.paper ? '紙' : 'レシート'}を読み取っています(1枚10秒ほど)。終わると${rb.paper ? '候補の画面が開きます' : '「確認待ち」に入ります'}。ほかの画面に移っても続きます。</p></section>`
   : `<section class="card" style="padding:12px 16px"><label class="btn green" style="display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer">
       ${ic('camera')}レシートを読み込む<input id="rcptFile" type="file" accept="image/*" multiple hidden></label>
-    <p class="muted hint" style="margin:0;font-size:0.75rem">撮影するか、写真を何枚か選ぶと、品目ごとに読み取って「確認待ち」に入れます(読み取りはGoogleのGeminiを使います)。</p></section>`}
+    <p class="muted hint" style="margin:0;font-size:0.75rem">撮影するか、写真を何枚か選ぶと、品目ごとに読み取って「確認待ち」に入れます(読み取りはGoogleのGeminiを使います)。</p>
+    <label class="btn text" style="padding:0;min-height:40px;align-self:flex-start;cursor:pointer">${ic('star')}Museに頼む<input id="museRcpt" type="file" accept="image/*" hidden></label></section>`}
   ${billsHtml()}${missesHtml()}${queueHtml()}${inboxHtml()}<section class="card"><div class="sum"><div><small>ふたりの支出</small><b>${yen(total)}</b></div><div><small>自分だけの支出</small><b>${yen(priv)}</b></div></div>
     ${inc.length ? `<div class="sum"><div><small>収入(見えている分)</small><b class="plus">+${yen(sumOf(inc))}</b></div><div><small>自分の収支(自分の収入 − 自分が払った分)</small><b class="${bal0 >= 0 ? 'plus' : 'minus'}">${bal0 >= 0 ? '+' : '−'}${yen(Math.abs(bal0))}</b></div></div>` : ''}
     <button class="btn text" data-act="txNewIncome" style="padding:0;min-height:40px;align-self:flex-start">${ic('income')}収入を記録</button>
@@ -385,7 +386,7 @@ export function quickHtml() {
   const f = (id, k, l, multi) => `<label class="qtile">${ic(k)}<span>${l}</span><input id="${id}" type="file" accept="image/*" ${multi ? 'multiple' : ''} hidden></label>`;
   // 種類ごとに行をそろえる(予定/やること・買い物/お金)
   const g = (label, tiles) => `<p class="qlabel">${label}</p><div class="qgrid">${tiles}</div>`;
-  return sheetWrap('追加する', `<div class="qgroups">${g('予定', t('ev', 'cal', '予定') + f('paperFile', 'doc', '紙のお知らせ'))}${g('やること・買い物', t('todo', 'todo', 'やること') + t('shop', 'cart', '買い物'))}${g('お金', t('tx', 'wallet', '支出') + t('inc', 'income', '収入') + f('rcptFile', 'camera', 'レシートを撮る', true))}</div>${closeBtn()}`);
+  return sheetWrap('追加する', `<div class="qgroups">${g('予定', t('ev', 'cal', '予定') + f('paperFile', 'doc', '紙のお知らせ') + f('musePaper', 'star', 'Museに頼む'))}${g('やること・買い物', t('todo', 'todo', 'やること') + t('shop', 'cart', '買い物'))}${g('お金', t('tx', 'wallet', '支出') + t('inc', 'income', '収入') + f('rcptFile', 'camera', 'レシートを撮る', true) + f('museRcpt', 'star', 'Museに頼む'))}</div>${closeBtn()}`);
 }
 export function deadlineHtml() {
   const { esc } = C, s = C.st.sheet, o = (v, cur, l) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;

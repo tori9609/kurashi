@@ -1,6 +1,6 @@
 // ふたりの暮らし帳:設定の画面(見た目・状態チェック・通知・ウィジェット・バックアップ・カード)と、検索・ゴミ箱
 import { repText, timeText } from './calendar.js';
-import { BRAND, C, PALETTE, edge, err, field, h, ic, ls, md, sb, weekStart, who, yen, ymd } from './core.js';
+import { BRAND, C, PALETTE, closeBtn, edge, err, field, h, ic, ls, md, sb, sheetWrap, weekStart, who, yen, ymd } from './core.js';
 import { freqText, isIncome } from './features.js';
 export function appearanceSettingsHtml() {
   const { st } = C, theme = ls('kurashi.theme') || 'auto', acc = ls('kurashi.accent') || '', mine = C.colorOf(st.me.user_id);
@@ -54,6 +54,54 @@ export async function pushOn() {
   await run(sb().from('push_subs').upsert({ user_id: st.me.user_id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' }),
     'この端末で通知を受け取ります');
   await loadPush(); C.render();
+}
+// 開くたびに、この端末の通知の登録を確かめて直す(2026-12-07)
+// iPhoneは、アプリの更新や長く開かなかったあとに登録が消えることがある。通知係の鍵が変わったときも、古い登録には届かない(Appleに断られる)。
+// 許可済みの端末だけで動き、許可を求める画面は出さない(許可は「受け取る」を押したときだけ聞く)
+export async function ensurePush() {
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) || Notification.permission !== 'granted') return 'skip';
+  if (!(window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone)) return 'skip';
+  const { data } = await sb().functions.invoke('push', { body: { action: 'key' } });
+  if (!data?.key) return 'nokey';
+  const reg = await navigator.serviceWorker.ready, want = b64uBytes(data.key);
+  let sub = await reg.pushManager.getSubscription();
+  const have = sub?.options?.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+  const same = have && have.length === want.length && have.every((x, i) => x === want[i]);
+  if (sub && have && !same) { await sub.unsubscribe().catch(() => {}); sub = null; }   // 鍵が違う古い登録は作り直す
+  let fresh = false;
+  if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }); fresh = true; }
+  const j = sub.toJSON();
+  await sb().from('push_subs').upsert({ user_id: C.st.me.user_id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' });
+  return fresh ? 'renewed' : 'ok';
+}
+// ---------- お知らせ箱(届いた通知を、アプリの中にも残す)(2026-12-07) ----------
+export async function loadNotes() {
+  const r = await sb().from('notify_inbox').select('*').eq('user_id', C.st.me.user_id).order('created_at', { ascending: false }).limit(40);
+  C.st.notes = r.error ? null : r.data || [];   // まだ表がない(SQL追加分28の前)ときは null(ベルを出さない)
+}
+export const unreadNotes = () => (C.st.notes || []).filter(n => !n.read_at).length;
+export async function openNotes() {
+  C.st.sheet = { type: 'notes' }; C.render();
+  const ids = (C.st.notes || []).filter(n => !n.read_at).map(n => n.id);
+  if (ids.length) { const at = new Date().toISOString(); await sb().from('notify_inbox').update({ read_at: at }).in('id', ids); (C.st.notes || []).forEach(n => { n.read_at ||= at; }); }
+}
+export function notesHtml() {
+  const { esc } = C, list = C.st.notes || [];
+  const when = s => new Date(s).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return sheetWrap('お知らせ箱', `<div class="stack">
+    <p class="muted hint" style="margin:0;font-size:0.8125rem">通知の中身を30日分残しています。端末に届かなかったもの(「届いていません」の印)も、ここで見られます。</p>
+    <div class="list">${list.length ? list.map(n => `<a class="row" href="${esc(n.url || '#home')}" data-act="close"><span class="main"><span class="name">${esc(n.title)}</span>
+      <span class="sub" style="white-space:pre-line">${esc(n.body)}</span><span class="sub">${when(n.created_at)}${n.delivered ? '' : '・端末には届いていません'}</span></span></a>`).join('') : '<p class="empty">まだお知らせはありません</p>'}</div>
+    <button class="btn" data-act="museNotify">${ic('star')}Museからも知らせてもらう</button>${closeBtn()}</div>`);
+}
+// 送った結果の理由を、わかる言葉にする
+export function pushReason(x) {
+  if (!x) return '';
+  if (x.status == null) return '送り先につながりませんでした(一時的なことが多いです)';
+  if (x.status === 404 || x.status === 410) return 'この端末の登録が古くなっていました。アプリを開き直すと、自動で登録し直します';
+  if (x.status === 403 || x.status === 401) return `送り先(${x.host || 'Apple'})に断られました(${x.reason || x.status})。「この端末の通知を止める」→「受け取る」でやり直してください`;
+  if (x.status === 429) return '短い間に送りすぎました。しばらくすると届きます';
+  return `送れませんでした(${x.status}${x.reason ? ' ' + x.reason : ''})`;
 }
 export async function pushOff() {
   try {
@@ -160,13 +208,14 @@ export function backupSettingsHtml() {
 }
 
 // ---------- 設定:状態チェック(準備ができているかをまとめて見る) ----------
-export const APP_VERSION = '2026-11-21';   // アプリの版(GitHubに上げた版が届いているかの目安)
-export const NEED = { schema: 25, fn: '2026-11-23' };
+export const APP_VERSION = '2026-12-07';   // アプリの版(GitHubに上げた版が届いているかの目安)
+export const NEED = { schema: 28, fn: '2026-12-07' };
 export async function runStatus() {
   const st = C.st, inv = async (name, body) => { try { const r = await sb().functions.invoke(name, { body }); return r.error ? { err: r.error.message || 'error' } : r.data || {}; } catch (e) { return { err: e.message }; } };
-  const [db, push, rr] = await Promise.all([sb().rpc('app_status').then(r => r.error ? { err: r.error.message } : r.data || {}), inv('push', { action: 'version' }), inv('receipt-read', { mode: 'version' })]);
+  const [db, push, rr, ps] = await Promise.all([sb().rpc('app_status').then(r => r.error ? { err: r.error.message } : r.data || {}), inv('push', { action: 'version' }), inv('receipt-read', { mode: 'version' }),
+    sb().rpc('push_status').then(r => r.error ? { err: r.error.message } : r.data || {})]);
   let perm = 'unknown'; try { perm = typeof Notification === 'undefined' ? 'unknown' : Notification.permission; } catch {}
-  st.status = { at: new Date(), db, push, rr, perm };
+  st.status = { at: new Date(), db, push, rr, perm, ps };
 }
 export function statusRows(s) {
   const rows = [], add = (lv, name, msg) => rows.push({ lv, name, msg }), db = s.db || {};
@@ -181,9 +230,19 @@ export function statusRows(s) {
     : add('ng', 'レシート・紙の読み取り(receipt-read)', '「GEMINI_API_KEY」が預けられていません。Supabaseの「Edge Functions」→「Secrets」で登録してください'));
   if (!db.err) {
     if (Array.isArray(db.cron)) { const need = ['kurashi-push', 'kurashi-trash'].filter(j => !db.cron.includes(j)); need.length ? add('ng', '定期の処理(通知・ゴミ箱)', `「${need.join('・')}」が登録されていません。SQL(追加分12・13)をもう一度実行してください`) : add('ok', '定期の処理(通知・ゴミ箱)', '動いています'); }
-    add(db.members >= 2 ? 'ok' : 'warn', 'メンバー', db.members >= 2 ? `${db.members}人で使っています` : 'まだ1人です。「設定」→「メンバーを招待」から招待してください');
+    const people = (C.st.members || []).length, ai = (C.st.allMembers || []).length - people;   // 人の数(Museなど、AIは数えない)
+    add(people >= 2 ? 'ok' : 'warn', 'メンバー', people >= 2 ? `${people}人で使っています${ai > 0 ? `(ほかにAI ${ai})` : ''}` : 'まだ1人です。「設定」→「メンバーを招待」から招待してください');
     const sub = db.push_subs > 0, granted = s.perm === 'granted';
     add(sub && granted ? 'ok' : 'warn', 'この端末の通知', sub && granted ? '受け取っています' : sub ? 'iPhoneの「設定」→「通知」→「暮らし帳」がオフです' : '受け取っていません。この画面の「通知」で「受け取る」を押してください');
+    const ps = s.ps || {};
+    if (!ps.err) {   // 通知の届き方(2026-12-07)
+      const ago = ps.tick_at ? Math.round((Date.now() - Date.parse(ps.tick_at)) / 60000) : null;
+      add(ago == null ? 'warn' : ago <= 5 ? 'ok' : 'ng', '通知係の見回り(1分ごと)', ago == null ? 'まだ記録がありません。新しい通知係(push)が置かれると、1分ごとに記録されます'
+        : ago <= 5 ? `動いています(${ago}分前)` : `${ago}分止まっています。Supabaseの「Integrations」→「Cron」で kurashi-push が動いているか確かめてください`);
+      const ng = ps.last_ng, ok = ps.last_ok, ngNewer = ng && (!ok || Date.parse(ng.at) > Date.parse(ok));
+      add(ngNewer ? 'warn' : ok ? 'ok' : 'info', 'この端末への届き方', ngNewer ? pushReason(ng) : ok ? `最後に届けたのは ${day(ok)}` : 'まだ通知を送っていません。「テスト通知を送る」で確かめられます');
+      if (ps.unread) add('info', 'お知らせ箱', `読んでいないお知らせが${ps.unread}件あります(ホームのベルから見られます)`);
+    }
     add(db.backup_last && Date.now() - Date.parse(db.backup_last) < 3 * 864e5 ? 'ok' : 'warn', 'PCへのバックアップ', db.backup_last ? `最後は ${day(db.backup_last)}${Date.now() - Date.parse(db.backup_last) >= 3 * 864e5 ? '。3日以上あいています。PCがついているか確かめてください' : ''}` : db.backup_token ? 'まだ一度も届いていません。PCで「2_今すぐバックアップを試す.bat」を実行してください' : 'まだ準備していません(手順書の手順10)');
     add(db.widget_token ? 'ok' : 'info', 'ウィジェット', db.widget_token ? '鍵を作ってあります' : '使っていません(使うなら「ウィジェット」から)');
     add(db.card_misses ? 'warn' : db.card_token ? 'ok' : 'info', 'カード利用の取り込み', db.card_misses ? `金額が届かなかった支払いが${db.card_misses}件あります。家計簿で記録してください` : db.card_token ? (db.card_last ? `最後に届いたのは ${day(db.card_last)}` : '鍵を作ってあります。まだ1件も届いていません') : '使っていません');

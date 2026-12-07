@@ -3,7 +3,7 @@
 // ・アプリからは「通知用の公開鍵をもらう」「テスト通知を送る」に使う。
 // 鍵は初めて動いたときに自分で作り、データベースの push_config に入れる(手で設定するものはない)。
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-export const VERSION = '2026-11-23';   // 状態チェックで「新しい版か」を見るための印
+export const VERSION = '2026-12-07';   // 状態チェックで「新しい版か」を見るための印
 
 const APP = 'https://tori9609.github.io/kurashi/';
 const cors = {
@@ -66,7 +66,9 @@ export async function sendPush(sub: Sub, msg: Msg, cfg: Cfg, f: typeof fetch = f
   const r = await f(sub.endpoint, { method: 'POST', body, headers: {
     Authorization: await vapidAuth(sub.endpoint, cfg.public_key, cfg.private_jwk), TTL: '86400',
     'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Urgency: msg.urgent ? 'high' : 'normal' } });
-  return { status: r.status, gone: r.status === 404 || r.status === 410 };
+  // 断られたときは理由(Appleなら {"reason":"BadJwtToken"} など)を残す。状態チェックで原因を見るため(2026-12-07)
+  const reason = r.status >= 300 ? (await r.text().catch(() => '')).slice(0, 200) : '';
+  return { status: r.status, gone: r.status === 404 || r.status === 410, reason };
 }
 
 // ---------- 日付と、アプリと同じ決まり ----------
@@ -199,17 +201,45 @@ export async function ensureConfig(db: DB): Promise<Cfg> {
   const again = await db.from('push_config').select('*').eq('id', 1).maybeSingle();
   return again.data;
 }
-async function sendToUser(db: DB, cfg: Cfg, subs: Sub[], msg: Msg, f: typeof fetch) {
+// 1人に送る。端末ごとの結果を push_sends に残し、通知の中身をお知らせ箱(notify_inbox)にも入れる(2026-12-07)
+// 端末の登録がない人・届かなかった人も、アプリを開けばお知らせ箱で読める。
+// box:お知らせ箱に入れる文(ロック画面用にぼかした通知でも、箱には本当の文を入れる)。false なら箱に入れない(テスト通知)
+async function sendToUser(db: DB, cfg: Cfg, subs: Sub[], msg: Msg, f: typeof fetch, user?: string, box: Msg | false = msg) {
   let ok = 0;
+  const results: { host: string; status: number | null; reason: string }[] = [];
   for (const s of subs) {
-    try { const r = await sendPush(s, msg, cfg, f); if (r.gone) await db.from('push_subs').delete().eq('id', s.id); else if (r.status < 300) ok++; }
-    catch (_) { /* 1台の失敗で止めない */ }
+    const host = (() => { try { return new URL(s.endpoint).host; } catch (_) { return ''; } })();
+    try {
+      const r = await sendPush(s, msg, cfg, f);
+      results.push({ host, status: r.status, reason: r.reason });
+      if (r.gone) await db.from('push_subs').delete().eq('id', s.id); else if (r.status < 300) ok++;
+    } catch (e) { results.push({ host, status: null, reason: String((e as Error)?.message || e).slice(0, 200) }); }   // 1台の失敗で止めない
+  }
+  const uid = user || subs[0]?.user_id;
+  if (uid) {
+    try { if (results.length) await db.from('push_sends').insert(results.map(r => ({ user_id: uid, ...r }))); } catch (_) { /* 表がなくても送る */ }
+    try { if (box) await db.from('notify_inbox').insert({ user_id: uid, title: box.title, body: box.body, url: box.url || '#home', delivered: ok > 0 }); } catch (_) { /* 同上 */ }
   }
   return ok;
 }
+export async function sendDetail(db: DB, cfg: Cfg, subs: Sub[], msg: Msg, f: typeof fetch) {
+  const out: { host: string; status: number | null; reason: string }[] = [];
+  for (const s of subs) {
+    const host = (() => { try { return new URL(s.endpoint).host; } catch (_) { return ''; } })();
+    try { const r = await sendPush(s, msg, cfg, f); out.push({ host, status: r.status, reason: r.reason }); if (r.gone) await db.from('push_subs').delete().eq('id', s.id); }
+    catch (e) { out.push({ host, status: null, reason: String((e as Error)?.message || e).slice(0, 200) }); }
+  }
+  try { if (out.length) await db.from('push_sends').insert(out.map(r => ({ user_id: subs[0].user_id, ...r }))); } catch (_) { /* 表がなくても返す */ }
+  return out;
+}
 export async function tick(db: DB, cfg: Cfg, now: Date, f: typeof fetch = fetch) {
-  const t = jst(now), result = { queued: 0, digests: 0, pushed: 0 };
+  const t = jst(now), result = { queued: 0, digests: 0, pushed: 0, cycle: 0 };
+  // 見回りの記録(状態チェックで「1分ごとに動いているか」を見る)
+  try { await db.from('app_meta').upsert({ key: 'push_tick_at', value: now.toISOString(), updated_at: now.toISOString() }, { onConflict: 'key' }); } catch (_) { /* 記録できなくても送る */ }
   const { data: subs } = await db.from('push_subs').select('*');
+  // AIのメンバー(Museなど)には、通知もお知らせ箱も作らない(2026-12-07)
+  const { data: agents } = await db.from('members').select('user_id').eq('is_agent', true);
+  const isAgent = (u: string) => (agents || []).some((a: { user_id: string }) => a.user_id === u);
   const subsOf = (u: string) => (subs || []).filter((s: Sub) => s.user_id === u);
 
   // 1) たまった通知(1時間より古いものは送らない)
@@ -220,18 +250,29 @@ export async function tick(db: DB, cfg: Cfg, now: Date, f: typeof fetch = fetch)
     // 送れた人の分だけ「送信済み」にする。送れなかった分は次の回に送り直す(1時間を過ぎたら送らない)(2026-12-05)
     result.queued = unsent.length;
     const done: number[] = [];
+    const boxed: number[] = [];
     for (const [u, msg] of groupQueue(unsent)) {
-      const mine = subsOf(u), n = await sendToUser(db, cfg, mine, msg, f);
+      const rows = unsent.filter((r: { user_id: string }) => r.user_id === u);
+      if (isAgent(u)) { done.push(...rows.map((r: { id: number }) => r.id)); continue; }
+      const mine = subsOf(u), n = await sendToUser(db, cfg, mine, msg, f, u, false);
       result.pushed += n;
-      if (n > 0 || mine.length === 0) done.push(...unsent.filter((r: { user_id: string }) => r.user_id === u).map((r: { id: number }) => r.id));
+      // お知らせ箱には、送り直しで何度も入らないよう、はじめの1回だけ入れる
+      const fresh = rows.filter((r: { boxed?: boolean }) => !r.boxed);
+      if (fresh.length) {
+        const m = fresh.length === rows.length ? msg : groupQueue(fresh).get(u)!;
+        try { await db.from('notify_inbox').insert({ user_id: u, title: m.title, body: m.body, url: m.url || '#home', delivered: n > 0 }); boxed.push(...fresh.map((r: { id: number }) => r.id)); } catch (_) { /* 表がなくても送る */ }
+      }
+      if (n > 0 || mine.length === 0) done.push(...rows.map((r: { id: number }) => r.id));
     }
+    if (boxed.length) { try { await db.from('notify_queue').update({ boxed: true }).in('id', boxed); } catch (_) { /* 列がなくても進める */ } }
     if (done.length) await db.from('notify_queue').update({ sent_at: now.toISOString() }).in('id', done);
   }
   // 古い記録の片付け
   await db.from('notify_queue').delete().lt('created_at', new Date(now.getTime() - 7 * 864e5).toISOString());
 
   // 2) 予定ごとのお知らせ(だれの予定かで送り先を決める:決まった人の予定はその人、ふたりの予定は全員、自分だけは本人)
-  if (subs?.length) {
+  // 端末の登録がない人にも、お知らせ箱に残すために回す(2026-12-07)
+  {
     const { data: rev } = await db.from('events').select('*').not('remind_min', 'is', null).is('deleted_at', null);
     const due = dueReminders(rev || [], now);
     if (due.length) {
@@ -243,14 +284,14 @@ export async function tick(db: DB, cfg: Cfg, now: Date, f: typeof fetch = fetch)
       for (const { e, day } of due) {
         const to = (mem2 || []).filter((m: { user_id: string; household_id: string }) => m.household_id === e.household_id)
           .map((m: { user_id: string }) => m.user_id)
-          .filter((u: string) => e.is_private ? u === e.created_by : e.for_user ? u === e.for_user : true)
+          .filter((u: string) => !isAgent(u) && (e.is_private ? u === e.created_by : e.for_user ? u === e.for_user : true))
           .filter((u: string) => ((pf2 || []).find((p: { user_id: string }) => p.user_id === u) || { remind: true }).remind !== false);
         for (const u of to) {
           const kind = 'remind:' + e.id;
           if ((lg2 || []).some((l: { user_id: string; kind: string; day: string }) => l.user_id === u && l.kind === kind && l.day === day)) continue;
           await db.from('push_log').insert({ user_id: u, kind, day });
           (lg2 || []).push({ user_id: u, kind, day });
-          result.pushed += await sendToUser(db, cfg, subsOf(u), reminderMsg(e, day, e.remind_min), f);
+          result.pushed += await sendToUser(db, cfg, subsOf(u), reminderMsg(e, day, e.remind_min), f, u);
         }
       }
     }
@@ -259,15 +300,21 @@ export async function tick(db: DB, cfg: Cfg, now: Date, f: typeof fetch = fetch)
   // 3) 毎日4時30分(日本時間)に、使われていないレシートの写真を片付ける
   if (t.hour === 4 && now.getUTCMinutes() === 30) {
     try { (result as Record<string, number>).photos = await cleanupPhotos(db, now); } catch (_) { /* 片付けの失敗で通知を止めない */ }
+    try {   // お知らせ箱は30日、送った結果は7日で消す
+      await db.from('notify_inbox').delete().lt('created_at', new Date(now.getTime() - 30 * 864e5).toISOString());
+      await db.from('push_sends').delete().lt('at', new Date(now.getTime() - 7 * 864e5).toISOString());
+    } catch (_) { /* 表がなくても進める */ }
   }
 
   // 4) 朝7時台・夜20時台のまとめ(1日1回)
   const kind = t.hour === 7 ? 'morning' : t.hour === 20 ? 'evening' : null;
-  if (kind && subs?.length) {
-    const users = [...new Set((subs as Sub[]).map(s => s.user_id))];
+  if (kind) {
+    // 端末の登録がない人にも作る(お知らせ箱に残す)(2026-12-07)
+    const { data: allMem } = await db.from('members').select('user_id,household_id');
+    const users = [...new Set((allMem || []).map((m: { user_id: string }) => m.user_id))].filter(u => !isAgent(u as string)) as string[];
     const [{ data: logs }, { data: mem }, { data: prefs }] = await Promise.all([
       db.from('push_log').select('*').eq('day', t.ymd).eq('kind', kind),
-      db.from('members').select('user_id,household_id').in('user_id', users),
+      Promise.resolve({ data: allMem }),
       db.from('notify_prefs').select('*').in('user_id', users)]);
     for (const u of users) {
       if ((logs || []).some((l: { user_id: string }) => l.user_id === u)) continue;
@@ -291,10 +338,63 @@ export async function tick(db: DB, cfg: Cfg, now: Date, f: typeof fetch = fetch)
         recorded = error ? null : (tx || []).length > 0;   // 読めなかったときは知らせない
       }
       const msg = digest(kind, t.ymd, u, p, ev || [], ch || [], (ib || []).length, review, recorded);
-      if (msg) { result.digests++; result.pushed += await sendToUser(db, cfg, subsOf(u), msg, f); }
+      if (msg) { result.digests++; result.pushed += await sendToUser(db, cfg, subsOf(u), msg, f, u); }
     }
   }
+
+  // 5) からだの記録のお知らせ(本人だけに送る。予測は本人の端末が cycle_plan に書いたもの)(2026-12-07)
+  try { result.cycle = await cycleTick(db, cfg, now, subsOf, f); } catch (_) { /* 表がなくても、ほかの通知は止めない */ }
   return result;
+}
+
+// ---------- からだの記録 ----------
+// 朝8時台に1日1回:予定日の何日前・PMSの始まり・予定日を3日過ぎた。ぼかす設定なら、ロック画面には中身を出さない
+// deno-lint-ignore no-explicit-any
+export function cycleNotes(s: any, p: any, today: string): string[] {
+  const out: string[] = [];
+  if (!s?.enabled || !p?.next_start) return out;
+  const days = s.remind_days ?? 5;
+  if (s.remind_period !== false && days > 0 && addDays(p.next_start, -days) === today) out.push(`🌙 生理予定日の${days}日前です(${md(p.next_start)}ごろ)`);
+  if (s.remind_period !== false && days === 0 && p.next_start === today) out.push('🌙 今日は生理予定日です');
+  if (s.remind_pms !== false && p.pms_start === today) out.push(`🌙 今日からPMS(生理前の不調)が出やすい時期です。予定日は${md(p.next_start)}ごろ`);
+  if (s.remind_late !== false && addDays(p.next_start, 3) === today && (!p.last_start || p.last_start < p.next_start)) out.push(`🌙 予定日(${md(p.next_start)})を3日過ぎました。始まっていたら記録しておきましょう`);
+  return out;
+}
+// ピルの時刻(いまから10分前までの間に来たら)
+// deno-lint-ignore no-explicit-any
+export function pillDue(s: any, now: Date) {
+  if (!s?.enabled || !s.remind_pill || !s.show_pill || !s.pill_time) return null;
+  const t = jst(now), at = Date.parse(`${t.ymd}T${String(s.pill_time).slice(0, 5)}:00+09:00`);
+  return at <= now.getTime() && at > now.getTime() - 10 * 60e3 ? t.ymd : null;
+}
+const hide = (s: { discreet?: boolean }, m: Msg): Msg => s.discreet === false ? m : { ...m, title: '暮らし帳', body: 'からだの記録にお知らせがあります' };
+// deno-lint-ignore no-explicit-any
+async function cycleTick(db: DB, cfg: Cfg, now: Date, subsOf: (u: string) => Sub[], f: typeof fetch) {
+  const t = jst(now);
+  const { data: sets } = await db.from('cycle_settings').select('*').eq('enabled', true);
+  if (!sets?.length) return 0;
+  let n = 0;
+  const { data: lg } = await db.from('push_log').select('*').eq('day', t.ymd).in('kind', ['cycle', 'pill']);
+  const sent = (u: string, k: string) => (lg || []).some((l: { user_id: string; kind: string }) => l.user_id === u && l.kind === k);
+  for (const s of sets) {
+    const u = s.owner;
+    if (t.hour === 8 && !sent(u, 'cycle')) {
+      const { data: p } = await db.from('cycle_plan').select('*').eq('owner', u).maybeSingle();
+      const lines = cycleNotes(s, p, t.ymd);
+      if (lines.length) {
+        await db.from('push_log').insert({ user_id: u, kind: 'cycle', day: t.ymd });
+        const m: Msg = { title: 'からだの記録', body: lines.join('\n'), url: '#body', tag: 'cycle-' + t.ymd };
+        n += await sendToUser(db, cfg, subsOf(u), hide(s, m), f, u, m);
+      }
+    }
+    const pd = pillDue(s, now);
+    if (pd && !sent(u, 'pill')) {
+      const { data: d } = await db.from('cycle_days').select('pill').eq('owner', u).eq('date', pd).maybeSingle();
+      await db.from('push_log').insert({ user_id: u, kind: 'pill', day: pd });
+      if (!d?.pill) { const m: Msg = { title: 'からだの記録', body: '💊 ピルの時間です。飲んだら記録しておきましょう', url: '#body', tag: 'pill-' + pd, urgent: true }; n += await sendToUser(db, cfg, subsOf(u), hide(s, m), f, u, m); }
+    }
+  }
+  return n;
 }
 
 // ---------- レシートの写真 ----------
@@ -372,8 +472,9 @@ if (typeof Deno !== 'undefined' && Deno.serve) Deno.serve(async req => {
     if (body.action === 'key') return json({ key: cfg.public_key });
     if (body.action === 'test') {
       const { data: subs } = await db.from('push_subs').select('*').eq('user_id', user.id);
-      const n = await sendToUser(db, cfg, subs || [], { title: '暮らし帳', body: 'テスト通知です。この端末に届いています。', url: '#settings' }, fetch);
-      return json({ sent: n, devices: (subs || []).length });
+      if (!subs?.length) return json({ sent: 0, devices: 0, results: [] });
+      const results = await sendDetail(db, cfg, subs, { title: '暮らし帳', body: 'テスト通知です。この端末に届いています。', url: '#settings' }, fetch);
+      return json({ sent: results.filter(r => r.status != null && r.status < 300).length, devices: subs.length, results });
     }
     return json({ error: '使い方が違います' }, 400);
   } catch (e) {

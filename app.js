@@ -27,8 +27,12 @@ let sb = null;
 // ---------- 小さな道具 ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const icon = (k, cls) => F.ic(k, cls);
-const nameOf = uid => (st.members.find(m => m.user_id === uid) || {}).display_name || '（退出したメンバー）';
-const colorOf = uid => (st.members.find(m => m.user_id === uid) || {}).color || '#9AA1AC';
+// メンバーのうち、人ではないもの(Museなど、AIのアカウント)。割り勘・精算・担当・払った人の選択肢には入れない(2026-12-07)
+// SQL(追加分28)の is_agent を使う。まだ流していないときは、名前が Muse のものをAIとみなす
+const isAgent = m => m.is_agent === true || (m.is_agent == null && /^(muse|ミューズ)/i.test(String(m.display_name || '').trim()));
+const allOf = () => st.allMembers || st.members;
+const nameOf = uid => (allOf().find(m => m.user_id === uid) || {}).display_name || '（退出したメンバー）';
+const colorOf = uid => (allOf().find(m => m.user_id === uid) || {}).color || '#9AA1AC';
 const route = () => (location.hash.replace('#', '') || 'home');
 function toast(msg) {
   const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false;
@@ -38,7 +42,7 @@ function toast(msg) {
 // 最後に読んだ内容を端末に残し、圏外でも見られるようにする。買い物・やることのチェックや追加は、つながったら送る。
 const SNAP = 'kurashi.snap', OUTBOX = 'kurashi.outbox';
 const isNet = e => (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|networkerror|network request failed|load failed|fetch failed/i.test(String(e?.message || e || ''));
-const SNAP_KEYS = ['me', 'members', 'items', 'names', 'acts', 'events', 'chores', 'fixed', 'budgets', 'goals', 'settles', 'tx', 'inbox', 'kb'];
+const SNAP_KEYS = ['me', 'members', 'allMembers', 'items', 'names', 'acts', 'events', 'chores', 'fixed', 'budgets', 'goals', 'settles', 'tx', 'inbox', 'kb'];
 function saveSnap() {
   if (!st.me || st.offline) return;
   clearTimeout(saveSnap.t);
@@ -149,7 +153,7 @@ async function loadAll() {
     run(sb.from('item_names').select('*').eq('household_id', h).order('last_used', { ascending: false }).limit(300)),
     run(sb.from('activities').select('*').eq('household_id', h).order('created_at', { ascending: false }).limit(20)),
   ]);
-  st.members = m; st.items = i; st.names = n; st.acts = a;
+  st.allMembers = m; st.members = m.filter(x => !isAgent(x)); st.items = i; st.names = n; st.acts = a;
   await F.loadFeatures();
 }
 
@@ -241,7 +245,7 @@ function renderOnboard() {
 function render() {
   if (!st.me) return;
   const r = route();
-  const body = { home: viewHome, shopping: viewShopping, settings: viewSettings, trash: F.viewTrash, search: F.viewSearch, calendar: F.viewCalendar, chores: F.viewChores, kakeibo: F.viewKakeibo }[r] || viewHome;
+  const body = { home: viewHome, shopping: viewShopping, settings: viewSettings, trash: F.viewTrash, search: F.viewSearch, calendar: F.viewCalendar, chores: F.viewChores, kakeibo: F.viewKakeibo, body: F.viewBody }[r] || viewHome;
   st.dirty = false;
   F.applyTheme();
   const off = st.offline ? `<div class="offline" role="status">${icon('cloudOff')}圏外です。${st.snapAt ? new Date(st.snapAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '時点の' : '端末に残っている'}内容を表示しています。${outbox().length ? `送っていない変更 ${outbox().length}件は、つながったら送ります。` : '買い物とやることのチェックは、圏外でもできます。'}</div>` : '';
@@ -273,11 +277,12 @@ function viewHome() {
   const none = !evs.length && !chs.length && !urgent.length;
   return `<main class="screen">
   <div class="head"><div><small>${d.getMonth() + 1}月${d.getDate()}日(${w})</small><h1>今日</h1></div>
-    <div class="nav"><a class="iconbtn" href="#search" aria-label="検索">${icon('search')}</a><a class="avatar" href="#settings" style="--c:${colorOf(me.user_id)}" aria-label="設定(${esc(me.display_name)})">${initial}</a></div></div>
+    <div class="nav">${st.notes ? `<button class="iconbtn bellbtn" data-act="notes" aria-label="お知らせ箱${F.unreadNotes() ? `(未読${F.unreadNotes()}件)` : ''}">${icon('bell')}${F.unreadNotes() ? `<span class="badge">${F.unreadNotes() > 9 ? '9+' : F.unreadNotes()}</span>` : ''}</button>` : ''}<a class="iconbtn" href="#search" aria-label="検索">${icon('search')}</a><a class="avatar" href="#settings" style="--c:${colorOf(me.user_id)}" aria-label="設定(${esc(me.display_name)})">${initial}</a></div></div>
   ${F.welcomeHtml()}
   ${goingBanner()}
   ${F.inboxCount() ? `<a class="banner" href="#kakeibo">${icon('card')}カード利用の確認待ちが${F.inboxCount()}件あります</a>` : ''}
   ${F.moneyCardHtml()}
+  ${F.bodyHomeHtml()}
   <section class="card list today">
     ${evs.length ? `<h2 class="group-title">${icon('cal')}予定</h2>${evs.slice(0, 6).map(F.evRow).join('')}` : ''}
     ${chs.length ? `<h2 class="group-title">${icon('todo')}やること</h2>${chs.map(F.choreRow).join('')}` : ''}
@@ -368,14 +373,18 @@ function viewSettings() {
   return `<main class="screen">
   <div class="head"><div><small><a href="#home" class="back">${icon('left')}ホーム</a></small><h1>設定</h1></div></div>
   <section class="card list"><h2 class="group-title">メンバー（最大5人）</h2>
-    ${st.members.map(m => `<div class="row"><span class="dot" style="background:${m.color}"></span><span class="main"><span class="name">${esc(m.display_name)}${m.user_id === st.me.user_id ? '（自分）' : ''}</span></span><span class="sub">${m.is_admin ? '管理者' : ''}</span></div>`).join('')}
-    ${st.me.is_admin && st.members.length < 5 ? '<button class="btn primary" style="margin:8px 0 10px" data-act="invite">メンバーを招待する</button>' : ''}</section>
+    ${allOf().map(m => `<div class="row"><span class="dot" style="background:${m.color}"></span><span class="main"><span class="name">${esc(m.display_name)}${m.user_id === st.me.user_id ? '（自分）' : ''}</span>
+      ${isAgent(m) ? '<span class="sub">AI(割り勘・精算・担当・払った人には入りません)</span>' : ''}</span><span class="sub">${m.is_admin ? '管理者' : ''}</span>
+      ${st.me.is_admin && m.user_id !== st.me.user_id ? `<button class="pill" data-act="setAgent" data-id="${m.user_id}" data-v="${!isAgent(m)}">${isAgent(m) ? '人に戻す' : 'AIにする'}</button>` : ''}</div>`).join('')}
+    ${st.me.is_admin && allOf().length < 5 ? '<button class="btn primary" style="margin:8px 0 10px" data-act="invite">メンバーを招待する</button>' : ''}</section>
   <form class="card stack" data-form="pw" novalidate><h2>${st.recovery ? '新しいパスワードを決めてください' : 'パスワード'}</h2>
     <p class="muted hint" style="margin:0;font-size:0.8125rem">ホーム画面のアプリでは、メールアドレスとこのパスワードでログインします。</p>
     <input type="text" autocomplete="username" value="${esc(st.session?.user?.email || '')}" hidden>
     <div class="field"><label for="newpw">新しいパスワード(8文字以上)</label><input id="newpw" type="password" autocomplete="new-password"></div>
     <p class="err" id="err" hidden></p><button class="btn primary" type="submit">パスワードを設定する</button></form>
-  ${F.statusSettingsHtml()}${F.appearanceSettingsHtml()}${F.notifySettingsHtml()}${F.calSettingsHtml()}${F.widgetSettingsHtml()}${F.backupSettingsHtml()}${F.cardSettingsHtml()}
+  ${F.statusSettingsHtml()}${F.appearanceSettingsHtml()}${F.notifySettingsHtml()}
+  <section class="card stack"><h2>からだの記録</h2><p class="muted hint" style="margin:0;font-size:0.8125rem">生理日・体調・基礎体温・ピルの記録と、次の生理予定日の予測です。記録は自分だけが見られます。相手に見せる項目は、自分で選べます(はじめは全部見せない)。</p>
+    <a class="btn" href="#body" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)">${icon('heart')}からだの記録を開く</a></section>${F.calSettingsHtml()}${F.widgetSettingsHtml()}${F.backupSettingsHtml()}${F.cardSettingsHtml()}
   <section class="card"><h2>アプリとして使う</h2><p class="muted">Safariの共有ボタン →「ホーム画面に追加」で、アイコンから開けます。ログインは一度すれば残ります。</p></section>
   <a class="btn" href="#trash" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)">ゴミ箱(消したものを7日間は戻せます)</a>
   <button class="btn danger" data-act="logout">ログアウト</button>
@@ -463,6 +472,12 @@ document.addEventListener('click', async e => {
   if (st.me && await F.onClick(act, el)) return;
   if (act === 'logout') { try { localStorage.removeItem(SNAP); localStorage.removeItem(OUTBOX); } catch { /* 無視 */ } await sb.auth.signOut(); st.me = null; return; }
   if (act === 'relogin') return renderLogin();
+  if (act === 'setAgent') {   // 人かAIかを切り替える(管理者だけ)
+    const v = el.dataset.v === 'true', nm = nameOf(el.dataset.id);
+    if (!confirm(v ? `${nm} をAIとして扱い、割り勘・精算・担当・払った人から外しますか?` : `${nm} を人に戻し、割り勘・精算に入れますか?`)) return;
+    await run(sb.rpc('set_member_agent', { p_user: el.dataset.id, p_agent: v }), v ? `${nm} をAIにしました` : `${nm} を人に戻しました`);
+    await loadAll(); render(); return;
+  }
   const back = location.origin + location.pathname;
   if (act === 'signup') {
     const v = loginInput(true); if (!v) return;

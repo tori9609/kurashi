@@ -6,7 +6,11 @@ const KEY = "__KEY__";            // あなたのウィジェット用の鍵(読
 const API = "__URL__/rest/v1/rpc/widget_data";
 const APIKEY = "__APIKEY__";      // 公開用の鍵
 const WEEK_START = __WS__;        // 0 = 日曜始まり、1 = 月曜始まり(アプリの設定から入ります)
-const APP = "https://tori9609.github.io/kurashi/";
+const WEB = "https://tori9609.github.io/kurashi/";
+// 押したときに開く先。true:ホーム画面に追加した暮らし帳(アプリ)で開く(iOS 26 以降の webapp:// を使う)
+// 開かない・Safariになるときは false にすると、これまでどおりSafariで開く
+const OPEN_IN_APP = true;
+const APP = OPEN_IN_APP ? WEB.replace(/^https:\/\//, "webapp://") : WEB;
 const SHOW_PRIVATE = false;       // true にすると「自分だけ」の予定・やることも出す(ロック画面で人に見える点に注意)
 const SHOW_BALANCE = true;        // false にすると「収支」(自分の収入と払った分)を出さず、ふたりの支出だけにする
 

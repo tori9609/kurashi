@@ -217,9 +217,15 @@ export async function tick(db: DB, cfg: Cfg, now: Date, f: typeof fetch = fetch)
   const { data: q } = await db.from('notify_queue').select('*').gte('created_at', since).order('created_at');
   const unsent = (q || []).filter((r: { sent_at: string | null }) => !r.sent_at);
   if (unsent.length) {
-    await db.from('notify_queue').update({ sent_at: now.toISOString() }).in('id', unsent.map((r: { id: number }) => r.id));
+    // 送れた人の分だけ「送信済み」にする。送れなかった分は次の回に送り直す(1時間を過ぎたら送らない)(2026-12-05)
     result.queued = unsent.length;
-    for (const [u, msg] of groupQueue(unsent)) result.pushed += await sendToUser(db, cfg, subsOf(u), msg, f);
+    const done: number[] = [];
+    for (const [u, msg] of groupQueue(unsent)) {
+      const mine = subsOf(u), n = await sendToUser(db, cfg, mine, msg, f);
+      result.pushed += n;
+      if (n > 0 || mine.length === 0) done.push(...unsent.filter((r: { user_id: string }) => r.user_id === u).map((r: { id: number }) => r.id));
+    }
+    if (done.length) await db.from('notify_queue').update({ sent_at: now.toISOString() }).in('id', done);
   }
   // 古い記録の片付け
   await db.from('notify_queue').delete().lt('created_at', new Date(now.getTime() - 7 * 864e5).toISOString());

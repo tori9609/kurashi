@@ -4,15 +4,17 @@ import { evFormHtml, evSheetHtml } from './calendar.js';
 import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, thisMonth, toNum, toast, today, val, who, yen, ymd } from './core.js';
 import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
 import { infoHtml, paperHtml, rcptHtml, readPaper, readReceipts, rqRetry, splitByCategory } from './receipt.js';
+import { museHtml, openMuse, sendMuse } from './muse.js';
 import { doSearch, has, loadWidget, pushOff, pushOn, runStatus, setMonthStart, widgetScript } from './settings.js';
 export * from './core.js';
 export * from './settings.js';
 export * from './calendar.js';
 export * from './kakeibo.js';
 export * from './receipt.js';
+export * from './muse.js';
 export function setup(ctx) {
   Object.assign(C, ctx);   // 道具は core.js の C に入れて、ほかのファイルからも使う
-  document.addEventListener('change', e => { if (e.target.id === 'rcptFile') readReceipts([...e.target.files]); if (e.target.id === 'paperFile') readPaper(e.target.files[0]); if (e.target.id === 'wgMonthStart') setMonthStart(Number(e.target.value));
+  document.addEventListener('change', e => { if (e.target.id === 'rcptFile') readReceipts([...e.target.files]); if (e.target.id === 'paperFile') readPaper(e.target.files[0]); if (e.target.id === 'museRcpt') openMuse('receipt', e.target.files[0]); if (e.target.id === 'musePaper') openMuse('paper', e.target.files[0]); if (e.target.id === 'wgMonthStart') setMonthStart(Number(e.target.value));
     if (e.target.dataset?.split) { const id = e.target.dataset.split, v = e.target.value, box = document.getElementById(id + 'Box'), u = document.getElementById(id + 'U'), n = document.getElementById(id + 'N');
       if (box) box.hidden = !/^[pa]:/.test(v); if (u) u.textContent = v.startsWith('a:') ? '円' : '%'; if (n) n.placeholder = v.startsWith('a:') ? '例:820' : '例:70'; }
     if (e.target.id === 'txScope') { const b = document.getElementById('txShareBox'); if (b) b.hidden = e.target.value !== 'shared'; }
@@ -268,7 +270,7 @@ function choreSheetHtml() {
 // ---------- シート(下から出る画面) ----------
 export function sheetHtml() {
   const t = C.st.sheet?.type;
-  return ({ evNew: evFormHtml, ev: evSheetHtml, choreNew: choreFormHtml, chore: choreSheetHtml, txNew: txFormHtml, tx: txSheetHtml, goalAdd: goalAddHtml, confirm: confirmHtml, bulk: bulkHtml, rcpt: rcptHtml, info: infoHtml, quick: quickHtml, fix: fixSheetHtml, deadline: deadlineHtml, paper: paperHtml }[t] || (() => ''))();
+  return ({ evNew: evFormHtml, ev: evSheetHtml, choreNew: choreFormHtml, chore: choreSheetHtml, txNew: txFormHtml, tx: txSheetHtml, goalAdd: goalAddHtml, confirm: confirmHtml, bulk: bulkHtml, rcpt: rcptHtml, info: infoHtml, quick: quickHtml, fix: fixSheetHtml, deadline: deadlineHtml, paper: paperHtml, muse: museHtml }[t] || (() => ''))();
 }
 function openSheet(s) { C.st.sheet = { form: true, ...s }; C.render(); }
 
@@ -448,6 +450,7 @@ export async function onClick(act, el) {
     }
     case 'evNew': openSheet({ type: 'evNew' }); return true;
     case 'quickAdd': openSheet({ type: 'quick' }); return true;
+    case 'museSend': await sendMuse(); return true;
     case 'quickGo': {   // 真ん中の「＋」から:その画面へ移ってから入力を開く
       const go = { ev: ['calendar', { type: 'evNew' }], todo: ['chores', { type: 'choreNew' }], tx: ['kakeibo', { type: 'txNew' }], inc: ['kakeibo', { type: 'txNew', kind: 'income' }], shop: ['shopping', null] }[el.dataset.to];
       if (!go) return true;

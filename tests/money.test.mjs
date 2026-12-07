@@ -135,3 +135,11 @@ test('精算は人のメンバーだけで割り、AIが払った人になって
   assert.equal(d[A], 3000 - 1950);   // 3900円を2人で割る(3人では割らない)
   assert.equal(r.stray.length, 1);
 });
+
+test('遊び代は「交際費」に分ける(イオンシネマは食費にしない)(2026-12-07)', async () => {
+  const { guessCat } = await import('../kakeibo.js');
+  C.st = { tx: [] };
+  assert.equal(guessCat('イオンシネマ岡崎'), '交際費');
+  assert.equal(guessCat('カラオケまねきねこ'), '交際費');
+  assert.equal(guessCat('イオン岡崎店'), '食費');
+});

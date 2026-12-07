@@ -12,7 +12,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 export const VERSION = '2026-11-23';   // 状態チェックで「新しい版か」を見るための印
 
-export const CATS = ['住居', '食費', '外食', '日用品', '家具・家電', '光熱費', '通信', '交通', '趣味', '美容', '医療', 'その他'];
+export const CATS = ['住居', '食費', '外食', '日用品', '家具・家電', '光熱費', '通信', '交通', '趣味', '交際費', '美容', '医療', 'その他'];
 
 const cors = {
   'Access-Control-Allow-Origin': '*',

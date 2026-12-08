@@ -92,7 +92,7 @@ export function notesHtml() {
     <p class="muted hint" style="margin:0;font-size:0.8125rem">通知の中身を30日分残しています。端末に届かなかったもの(「届いていません」の印)も、ここで見られます。</p>
     <div class="list">${list.length ? list.map(n => `<a class="row" href="${esc(n.url || '#home')}" data-act="close"><span class="main"><span class="name">${esc(n.title)}</span>
       <span class="sub" style="white-space:pre-line">${esc(n.body)}</span><span class="sub">${when(n.created_at)}${n.delivered ? '' : '・端末には届いていません'}</span></span></a>`).join('') : '<p class="empty">まだお知らせはありません</p>'}</div>
-    <button class="btn" data-act="museNotify">${ic('star')}Museからも知らせてもらう</button>${closeBtn()}</div>`);
+    <button class="btn" data-act="museNotify">${ic('mail')}Museからも知らせてもらう</button>${closeBtn()}</div>`);
 }
 // 送った結果の理由を、わかる言葉にする
 export function pushReason(x) {

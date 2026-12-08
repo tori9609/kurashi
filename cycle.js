@@ -140,12 +140,12 @@ export function bodyHomeHtml() {
     const head = pr.none ? 'まだ記録がありません。生理が始まった日を記録すると、次の予定日を出します'
       : pr.inPeriod ? `生理 ${pr.curDay}日目` : pr.late ? `予定日(${mdw(pr.next.start)})を${pr.late}日過ぎています`
       : `次の生理予定日まで あと${diffD(t, pr.next.start)}日(${mdw(pr.next.start)}ごろ)`;
-    return `<a class="row" href="#body">${ic('heart', 'lead')}<span class="main"><span class="name">${head}</span><span class="sub">からだの記録(自分だけ)</span></span>${ic('right')}</a>`;
+    return `<a class="row" href="#body">${ic('cycle', 'lead')}<span class="main"><span class="name">${head}</span><span class="sub">からだの記録(自分だけ)</span></span>${ic('right')}</a>`;
   })() : '';
   const t = today();
-  const others = (c.shared || []).map(s => { const L = shareLines(s.items, t); return L.length ? `<div class="row">${ic('heart', 'lead')}<span class="main"><span class="name">${C.esc(C.nameOf(s.owner))}さんから共有</span>${L.map(l => `<span class="sub">${C.esc(l)}</span>`).join('')}</span></div>` : ''; }).join('');
+  const others = (c.shared || []).map(s => { const L = shareLines(s.items, t); return L.length ? `<div class="row">${ic('cycle', 'lead')}<span class="main"><span class="name">${C.esc(C.nameOf(s.owner))}さんから共有</span>${L.map(l => `<span class="sub">${C.esc(l)}</span>`).join('')}</span></div>` : ''; }).join('');
   if (!own && !others) return '';
-  return `<section class="card list"><h2 class="group-title">${ic('heart')}からだ</h2>${own}${others}</section>`;
+  return `<section class="card list"><h2 class="group-title">${ic('cycle')}からだ</h2>${own}${others}</section>`;
 }
 
 // ---------- 画面:からだの記録 ----------
@@ -214,7 +214,7 @@ export function viewBody() {
   <section class="card stack">${status}${mainBtn}<button class="btn" data-act="cyDay" data-d="${t}">今日の体調を記録</button></section>
   <section class="card stack">${monthGrid(c, pr, set)}<p class="muted hint">日付を押すと、その日の記録や、生理の開始・終了を入れられます。</p></section>
   ${fut}${stats}${temp}${pill}
-  <section class="card stack"><h2 class="group-title" style="margin:0">${ic('star')}Museに頼む</h2>
+  <section class="card stack"><h2 class="group-title" style="margin:0">${ic('mail')}Museに頼む</h2>
     <p class="muted hint">次の予定日などをMuseに伝え、Museからも知らせてもらいます。送った内容はMeta(Muse)に渡ります。</p>
     <button class="btn" data-act="cyMuse">予定日をMuseに伝える</button></section>
   <p class="muted" style="text-align:center;font-size:0.8125rem">${sharedTo.length && shareOn.length ? `${esc(sharedTo.join('・'))}さんに見せている項目:${esc(shareOn.join('・'))}` : '相手には何も見せていません'}</p>
@@ -275,7 +275,7 @@ export function cyMuseHtml() {
     ${opts.map(([k, l, on]) => `<label class="switch"><input type="checkbox" name="cyMuseK" value="${k}" ${on ? 'checked' : ''}><span>${l}</span></label>`).join('')}
     ${field('museTo', 'Museのメールアドレス', `<input id="museTo" type="email" inputmode="email" autocomplete="off" placeholder="例:○○@muse.ai" value="${C.esc(localStorage.getItem('kurashi.museMail') || '')}">`)}
     <p class="err" id="err" hidden></p>
-    <button class="btn primary" type="submit">${ic('star')}メールでMuseに頼む</button>${closeBtn('やめる')}</form>`);
+    <button class="btn primary" type="submit">${ic('mail')}メールでMuseに頼む</button>${closeBtn('やめる')}</form>`);
 }
 
 // ---------- 操作 ----------

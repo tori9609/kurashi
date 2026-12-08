@@ -355,7 +355,7 @@ function viewShopping() {
 }
 
 // 入力候補（日本語入力を邪魔しないよう、候補の部分だけを書きかえる）
-// 並び:★固定 → よく買う順(回数・最近) → 最初から入っている品物。入力中は、名前に入力した文字を含むものだけ(ひらがな・カタカナは同じとみなす)
+// 並び:固定 → よく買う順(回数・最近) → 最初から入っている品物。入力中は、名前に入力した文字を含むものだけ(ひらがな・カタカナは同じとみなす)
 const kana = s => String(s).toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s/g, '');
 function candidates() {
   const rows = st.names, known = new Set(rows.map(r => r.name));
@@ -370,13 +370,13 @@ function suggHtml() {
   const q = kana(parseItem(st.draft || '').name);
   let list = candidates().filter(c => !inList.has(c.name));
   if (q) list = list.filter(c => kana(c.name).includes(q)).sort((a, b) => kana(b.name).startsWith(q) - kana(a.name).startsWith(q));
-  return list.slice(0, q ? 10 : 12).map(c => `<button type="button" data-act="quick" data-name="${esc(c.name)}"${c.pinned ? ' class="pin"' : ''}>${icon(c.pinned ? 'star' : 'plus', c.pinned ? 'fill' : '')}${esc(c.name)}</button>`).join('')
+  return list.slice(0, q ? 10 : 12).map(c => `<button type="button" data-act="quick" data-name="${esc(c.name)}"${c.pinned ? ' class="pin"' : ''}>${icon(c.pinned ? 'pin' : 'plus', c.pinned ? 'fill' : '')}${esc(c.name)}</button>`).join('')
     + (q ? '' : `<button type="button" class="edit" data-act="suggEdit">${icon('edit')}ボタンを編集</button>`);
 }
 function suggSheet() {
   const all = candidates(), hidden = st.names.filter(r => r.hidden);
   const row = c => `<div class="row"><span class="main"><span class="name">${esc(c.name)}</span><span class="sub">${c.preset ? '最初から入っている品物' : `これまで${c.uses}回`}</span></span>
-    <button class="pill${c.pinned ? ' on' : ''}" data-act="pin" data-name="${esc(c.name)}" aria-pressed="${c.pinned}" aria-label="${esc(c.name)}をいつもボタンに出す">${icon('star', c.pinned ? 'fill' : '')}${c.pinned ? '固定中' : '固定'}</button>
+    <button class="pill${c.pinned ? ' on' : ''}" data-act="pin" data-name="${esc(c.name)}" aria-pressed="${c.pinned}" aria-label="${esc(c.name)}をいつもボタンに出す">${icon('pin', c.pinned ? 'fill' : '')}${c.pinned ? '固定中' : '固定'}</button>
     <button class="pill" data-act="hideName" data-name="${esc(c.name)}" aria-label="${esc(c.name)}を候補から外す">外す</button></div>`;
   return `<div class="sheet-bg" data-act="close"><div class="sheet" role="dialog" aria-label="ボタンを編集" data-stop>
     <h2>買い物のボタンを編集</h2>
@@ -408,7 +408,7 @@ function viewSettings() {
     <p class="err" id="err" hidden></p><button class="btn primary" type="submit">パスワードを設定する</button></form>
   ${F.statusSettingsHtml()}${F.appearanceSettingsHtml()}${F.notifySettingsHtml()}
   <section class="card stack"><h2>からだの記録</h2><p class="muted hint" style="margin:0;font-size:0.8125rem">生理日・体調・基礎体温・ピルの記録と、次の生理予定日の予測です。記録は自分だけが見られます。相手に見せる項目は、自分で選べます(はじめは全部見せない)。</p>
-    <a class="btn" href="#body" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)">${icon('heart')}からだの記録を開く</a></section>${F.calSettingsHtml()}${F.widgetSettingsHtml()}${F.backupSettingsHtml()}${F.cardSettingsHtml()}
+    <a class="btn" href="#body" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)">${icon('cycle')}からだの記録を開く</a></section>${F.calSettingsHtml()}${F.widgetSettingsHtml()}${F.backupSettingsHtml()}${F.cardSettingsHtml()}
   <section class="card"><h2>アプリとして使う</h2><p class="muted">Safariの共有ボタン →「ホーム画面に追加」で、アイコンから開けます。ログインは一度すれば残ります。</p></section>
   <a class="btn" href="#trash" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)">ゴミ箱(消したものを7日間は戻せます)</a>
   <button class="btn danger" data-act="logout">ログアウト</button>

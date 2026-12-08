@@ -48,7 +48,7 @@ export function viewCalendar() {
     <p class="muted hint" style="margin:0 0 8px;font-size:0.75rem">選んでいる日をもう一度押しても追加できます。</p></section>
   <label class="btn icon-left">${ic('doc')}紙のお知らせから予定を作る<input id="paperFile" type="file" accept="image/*" hidden></label>
   <p class="muted hint" style="margin:-4px 4px 0;font-size:0.7812rem">学校や病院のお知らせ・予約票を撮ると、日付と予定を読み取ります。登録の前に確かめられます。</p>
-  <label class="btn text icon-left" style="cursor:pointer">${ic('star')}Museに頼む<input id="musePaper" type="file" accept="image/*" hidden></label></main>`;
+  <label class="btn text icon-left" style="cursor:pointer">${ic('mail')}Museに頼む<input id="musePaper" type="file" accept="image/*" hidden></label></main>`;
 }
 
 // 1年分の一覧:12か月の小さなカレンダー。予定のある日に印、押すとその日へ

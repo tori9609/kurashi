@@ -46,7 +46,7 @@ export function museHtml() {
       <li>「メール」を選び、宛先欄を長押しして貼り付けます。</li>
       <li>送り主が、Museに登録したご自分のアドレスになっているか確かめて送信します。</li></ol>
     <p class="err" id="err" hidden></p>
-    <button class="btn primary" type="button" data-act="museSend">${ic('star')}メールでMuseに送る</button>${closeBtn('やめる')}</div>`);
+    <button class="btn primary" type="button" data-act="museSend">${ic('mail')}メールでMuseに送る</button>${closeBtn('やめる')}</div>`);
 }
 export async function sendMuse() {
   const s = C.st.sheet, to = (document.getElementById('museTo')?.value || '').trim(), note = document.getElementById('museNote')?.value || '';
@@ -95,5 +95,5 @@ export function museNotifyHtml() {
     <p class="muted hint" style="margin:0;font-size:0.7812rem">見回りでは、Museが暮らし帳にログインして、ふたりに見える予定・やること・買い物を見ます(「自分だけ」の予定やからだの記録は、Museには見えません)。7日分を伝えるときは、「自分だけ」の予定も名前を伏せずにMeta(Muse)へ送ります。</p>
     ${field('museTo', 'Museのメールアドレス', `<input id="museTo" type="email" inputmode="email" autocomplete="off" placeholder="例:○○@muse.ai" value="${esc(ls(KEY) || '')}">`)}
     <p class="err" id="err" hidden></p>
-    <button class="btn primary" type="submit">${ic('star')}メールでMuseに頼む</button>${closeBtn('やめる')}</form>`);
+    <button class="btn primary" type="submit">${ic('mail')}メールでMuseに頼む</button>${closeBtn('やめる')}</form>`);
 }

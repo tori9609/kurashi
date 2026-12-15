@@ -206,7 +206,7 @@ export function choreDue(c, ds = today()) {
   if (c.weekdays) return c.weekdays.split(',').map(Number).includes(dt(ds).getDay());
   return days >= 7;
 }
-export const BASE_INCOME_CATS = ['給与', '投資', '臨時収入', 'その他の収入'];
+export const BASE_INCOME_CATS = ['給与', '賞与', '投資', '臨時収入', 'その他の収入'];
 export const INCOME_CATS = [...BASE_INCOME_CATS];
 // 自分で足した分類を一覧に入れる(基本の分類の「その他」の前に、足した順で並べる)
 export function applyCustomCats(rows) {

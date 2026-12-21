@@ -24,7 +24,7 @@ export function appearanceSettingsHtml() {
 export function calSettingsHtml() {
   const ws = weekStart(), b = (v, l) => `<button class="pill${ws === v ? ' on' : ''}" data-act="calWeek" data-v="${v}" aria-pressed="${ws === v}">${l}</button>`;
   return `<section class="card stack"><h2>カレンダーの週の始まり</h2><div class="nav">${b(0, '日曜始まり')}${b(1, '月曜始まり')}</div>
-    <p class="muted hint" style="margin:0;font-size:0.8125rem">この端末だけの設定です。相手の画面は変わりません。</p></section>`;
+    <p class="muted hint" style="margin:0;font-size:0.8125rem">月のカレンダー・1年の一覧・からだの記録・日付を選ぶカレンダー・ウィジェットのすべてに効きます。この端末だけの設定で、相手の画面は変わりません。</p></section>`;
 }
 // ---------- 設定:通知 ----------
 export const NOTIFY = [['partner', '相手が予定・買い物・やること・家計簿を追加・変更したとき'], ['urgent', '買い物に「急ぎ」が付いたとき'],

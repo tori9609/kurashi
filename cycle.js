@@ -2,7 +2,7 @@
 // ・記録は本人だけが読み書きできる。相手に見えるのは、本人が「見せる」にした項目だけ(基本は見せない)。
 // ・予測は過去の周期の平均から出す目安。避妊には使えない。
 // ・計算(cycleStats・predict・dayMarks・shareItems・plan)は画面と切り離し、tests/money.test.mjs で確かめる。
-import { C, closeBtn, field, h, ic, sb, sheetWrap } from './core.js';
+import { C, W, closeBtn, field, h, ic, sb, sheetWrap, wdClass, weekOrder, weekStart } from './core.js';
 import { museMail } from './muse.js';
 
 // ---------- 日付(YYYY-MM-DD の文字のまま計算する。時差でずれないように) ----------
@@ -151,9 +151,9 @@ export function bodyHomeHtml() {
 // ---------- 画面:からだの記録 ----------
 const dot = cls => `<i class="cy-${cls}"></i>`;
 function monthGrid(c, pr, set) {
-  const [y, m] = c.m.split('-').map(Number), first = `${c.m}-01`, startW = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), days = new Date(Date.UTC(y, m, 0)).getUTCDate(), t = today();
+  const [y, m] = c.m.split('-').map(Number), first = `${c.m}-01`, ws = weekStart(), startW = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() - ws + 7) % 7, days = new Date(Date.UTC(y, m, 0)).getUTCDate(), t = today();
   const rec = new Set((c.days || []).filter(d => d.pain != null || d.mood || d.symptoms?.length || d.temp != null || d.memo || d.flow || d.pill).map(d => d.date));
-  let cells = WD.split('').map((w, i) => `<span class="wd${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</span>`).join('') + '<span></span>'.repeat(startW);
+  let cells = weekOrder(ws).map(d => `<span class="wd${wdClass(d)}">${W[d]}</span>`).join('') + '<span></span>'.repeat(startW);
   for (let i = 0; i < days; i++) {
     const ds = addD(first, i), mk = dayMarks(ds, pr, t, set);
     cells += `<button class="cy-day ${[...mk].join(' ')}${ds === t ? ' today' : ''}" data-act="cyDay" data-d="${ds}" aria-label="${mdw(ds)}${mk.has('per') ? ' 生理' : mk.has('pred') ? ' 生理予定' : ''}">

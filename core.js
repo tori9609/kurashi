@@ -57,6 +57,10 @@ export const W = '日月火水木金土';
 export const WS_KEY = 'kurashi.weekStart';
 export const weekStart = () => { try { return localStorage.getItem(WS_KEY) === '1' ? 1 : 0; } catch { return 0; } };
 export const wdClass = d => d === 0 ? ' sun' : d === 6 ? ' sat' : '';
+// 週の始まり(ws:0=日曜、1=月曜)に合わせた曜日の並び(0=日 … 6=土)。どのカレンダーもこれで見出しを並べる
+export const weekOrder = ws => [0, 1, 2, 3, 4, 5, 6].map(i => (i + ws) % 7);
+// 月のカレンダーで、1日の前に空けるマスの数(m は 0=1月)。どのカレンダーもこれで1日の位置を決める
+export const leadDays = (y, m, ws) => (new Date(y, m, 1).getDay() - ws + 7) % 7;
 export const BASE_CATS = ['住居', '食費', '外食', '日用品', '家具・家電', '光熱費', '通信', '交通', '趣味', '交際費', '美容', '医療', 'その他'];
 // 分類の一覧。自分で足した分類(categories 表)を読み込むと、「その他」の前に入る(配列そのものを入れ替えるので、どのファイルからも同じ一覧が見える)
 export const CATS = [...BASE_CATS];
@@ -81,3 +85,57 @@ export const memberOpts = (sel, blank) => (blank ? `<option value="">${blank}</o
 export const sheetWrap = (title, body) => `<div class="sheet-bg" data-act="close"><div class="sheet" role="dialog" aria-label="${title}" data-stop>
   <span class="grip"></span><h2 style="font-size:1.0625rem">${title}</h2>${body}</div></div>`;
 export const closeBtn = (label = '閉じる') => `<button class="btn" type="button" data-act="close">${label}</button>`;
+
+// ---------- 日付の入力(2026-12-21 追加) ----------
+// iPhoneの日付の入力(input type=date)は週の始まりを選べないため、自前の小さなカレンダーで選ぶ。
+// 値は今までどおり隠した input に YYYY-MM-DD で入るので、読む側(val('evDate') など)は変えなくてよい。
+// ボタンの id は「元の id + Btn」。field() のラベルはこの id に向けると、ラベルを押しても開く。
+const dpText = v => !v ? 'なし(押して選ぶ)' : v.slice(0, 4) === today().slice(0, 4) ? md(v) : `${v.slice(0, 4)}年${md(v)}`;
+export const dateIn = (id, value, { cls = '', label = '日付', clear = false } = {}) => `<span class="dp"><input type="hidden"${id ? ` id="${id}"` : ''}${cls ? ` class="${cls}"` : ''} value="${value || ''}"><button type="button" class="dp-btn"${id ? ` id="${id}Btn"` : ''} data-dp="${label}"${clear ? ' data-dp-clear="1"' : ''} aria-haspopup="dialog" aria-label="${label}:${dpText(value)}">${dpText(value)}</button></span>`;
+const dp = { btn: null, y: 0, m: 0 };
+const dpInput = () => dp.btn?.previousElementSibling;
+function dpClose() { document.querySelector('.dp-bg')?.remove(); const b = dp.btn; dp.btn = null; if (b?.isConnected) b.focus(); }
+function dpSet(v) {
+  const inp = dpInput(), b = dp.btn;
+  if (inp && b?.isConnected) {
+    inp.value = v; b.textContent = dpText(v); b.setAttribute('aria-label', `${b.dataset.dp}:${dpText(v)}`);
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  dpClose();
+}
+function dpDraw() {
+  const box = document.querySelector('.dp-pop'); if (!box) return;
+  const { y, m } = dp, ws = weekStart(), lead = leadDays(y, m, ws), days = new Date(y, m + 1, 0).getDate(), sel = dpInput()?.value || '', td = today();
+  let cells = weekOrder(ws).map(d => `<span class="wd${wdClass(d)}">${W[d]}</span>`).join('') + '<span></span>'.repeat(lead);
+  for (let d = 1; d <= days; d++) {
+    const ds = `${y}-${pad(m + 1)}-${pad(d)}`;
+    cells += `<button type="button" class="dp-day${wdClass(new Date(y, m, d).getDay())}${ds === sel ? ' sel' : ''}${ds === td ? ' today' : ''}" data-dpd="${ds}" aria-label="${m + 1}月${d}日"${ds === sel ? ' aria-pressed="true"' : ''}>${d}</button>`;
+  }
+  box.innerHTML = `<div class="cal-head"><button type="button" class="iconbtn" data-dpm="-1" aria-label="前の月">${ic('left')}</button><b>${y}年${m + 1}月</b><button type="button" class="iconbtn" data-dpm="1" aria-label="次の月">${ic('right')}</button></div>
+    <div class="dp-cal">${cells}</div>
+    <div class="dp-foot"><button type="button" class="pill" data-dpd="${td}">今日</button>${dp.btn?.dataset.dpClear ? '<button type="button" class="pill" data-dpd="">なしにする</button>' : ''}<button type="button" class="pill" data-dpx="1">閉じる</button></div>`;
+}
+function dpOpen(btn) {
+  dp.btn = btn;
+  const v = dpInput()?.value, base = /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? dt(v) : new Date();
+  dp.y = base.getFullYear(); dp.m = base.getMonth();
+  document.querySelector('.dp-bg')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="dp-bg"><div class="dp-pop" role="dialog" aria-modal="true" aria-label="${btn.dataset.dp}を選ぶ"></div></div>`);
+  dpDraw();
+  (document.querySelector('.dp-pop .dp-day.sel') || document.querySelector('.dp-pop .dp-day.today') || document.querySelector('.dp-pop [data-dpm]'))?.focus();
+}
+if (typeof document !== 'undefined') {
+  // ほかの押した処理(シートを閉じるなど)より先に受け取り、ここで止める
+  document.addEventListener('click', e => {
+    const t = e.target;
+    const btn = t.closest?.('.dp-btn');
+    if (btn) { e.stopImmediatePropagation(); e.preventDefault(); dpOpen(btn); return; }
+    if (!t.closest?.('.dp-bg')) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const d = t.closest('[data-dpd]'), mv = t.closest('[data-dpm]');
+    if (d) return dpSet(d.dataset.dpd);
+    if (mv) { const n = new Date(dp.y, dp.m + Number(mv.dataset.dpm), 1); dp.y = n.getFullYear(); dp.m = n.getMonth(); return dpDraw(); }
+    if (t.closest('[data-dpx]') || !t.closest('.dp-pop')) dpClose();
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.dp-bg')) { e.stopImmediatePropagation(); dpClose(); } }, true);
+}

@@ -1,6 +1,6 @@
 // ふたりの暮らし帳:予定(カレンダー・1年の一覧・予定の入力と詳細)
 // ---------- 予定 ----------
-import { C, CLAUDE_COLOR, SHARED_COLOR, W, closeBtn, dt, edge, err, field, ic, md, memberOpts, pad, sheetWrap, today, wdClass, weekStart, who, ymd } from './core.js';
+import { C, CLAUDE_COLOR, SHARED_COLOR, W, closeBtn, dateIn, dt, edge, err, field, ic, leadDays, md, memberOpts, pad, sheetWrap, today, wdClass, weekOrder, weekStart, who, ymd } from './core.js';
 import { addBtn, planSeg } from './features.js';
 import { has } from './settings.js';
 function occurs(e, ds) {
@@ -27,7 +27,7 @@ const chips = evs => (evs.length > 3 ? evs.slice(0, 2) : evs).map(e => `<b style
   + (evs.length > 3 ? `<b class="more">+${evs.length - 2}</b>` : '');
 export function viewCalendar() {
   const { st } = C, { y, m, sel } = st.cal;
-  const ws = weekStart(), lead = (new Date(y, m, 1).getDay() - ws + 7) % 7, days = new Date(y, m + 1, 0).getDate();
+  const ws = weekStart(), lead = leadDays(y, m, ws), days = new Date(y, m + 1, 0).getDate();
   const total = Math.ceil((lead + days) / 7) * 7;
   let cells = '';
   for (let k = 0; k < total; k++) {
@@ -41,7 +41,7 @@ export function viewCalendar() {
   ${planSeg('calendar')}
   <div class="head"><div><small>${y}年</small><h1><button class="ttl" data-act="calYear" aria-label="${y}年${m + 1}月。押すと1年分の一覧">${m + 1}月<span class="caret">${ic('down')}</span></button></h1></div>
     <div class="nav"><button class="iconbtn" data-act="calMove" data-n="-1" aria-label="前の月">${ic('left')}</button><button class="pill" data-act="calMove" data-n="0">今日</button><button class="iconbtn" data-act="calMove" data-n="1" aria-label="次の月">${ic('right')}</button>${addBtn('evNew', '予定を追加')}</div></div>
-  <section class="card"><div class="cal">${[0, 1, 2, 3, 4, 5, 6].map(i => (i + ws) % 7).map(d => `<span class="wd${wdClass(d)}">${W[d]}</span>`).join('')}${cells}</div></section>
+  <section class="card"><div class="cal">${weekOrder(ws).map(d => `<span class="wd${wdClass(d)}">${W[d]}</span>`).join('')}${cells}</div></section>
   <section class="card list"><h2 class="group-title">${md(sel)}の予定</h2>
     ${list.length ? list.map(evRow).join('') : '<p class="muted" style="margin:0 0 10px">予定はありません</p>'}
     <button class="btn text" data-act="evNew">＋ ${md(sel)}に予定を追加</button>
@@ -56,7 +56,7 @@ function viewYear() {
   const { st } = C, yy = st.cal.yy, td = today();
   let months = '';
   for (let m = 0; m < 12; m++) {
-    const start = (new Date(yy, m, 1).getDay() - weekStart() + 7) % 7, days = new Date(yy, m + 1, 0).getDate();
+    const start = leadDays(yy, m, weekStart()), days = new Date(yy, m + 1, 0).getDate();
     let cells = '<span></span>'.repeat(start), cnt = 0;
     for (let d = 1; d <= days; d++) {
       const ds = `${yy}-${pad(m + 1)}-${pad(d)}`, has = eventsOn(ds).length > 0; if (has) cnt++;
@@ -87,7 +87,7 @@ export function evFormHtml() {
     ${field('evTitle', 'タイトル', `<input id="evTitle" type="text" maxlength="80" placeholder="例：歯医者" value="${esc(e?.title || '')}">`)}
     ${mine ? `<label class="check"><input id="evPriv" type="checkbox" ${e?.is_private ? 'checked' : ''}> 自分だけに表示する(相手には見えません)</label>`
       : '<p class="muted hint" style="margin:0;font-size:0.8125rem">相手が登録した予定なので、見せる範囲は相手だけが変えられます。</p>'}
-    <div class="two">${field('evDate', '日付', `<input id="evDate" type="date" value="${base ? s.day : e?.date || st.cal.sel}">`)}${field('evTime', '時刻(空なら終日)', `<input id="evTime" type="time" value="${e?.time ? e.time.slice(0, 5) : ''}">`)}</div>
+    <div class="two">${field('evDateBtn', '日付', dateIn('evDate', base ? s.day : e?.date || st.cal.sel))}${field('evTime', '時刻(空なら終日)', `<input id="evTime" type="time" value="${e?.time ? e.time.slice(0, 5) : ''}">`)}</div>
     ${field('evEnd', '終わりの時刻(なくてもよい)', `<input id="evEnd" type="time" value="${e?.end_time ? e.end_time.slice(0, 5) : ''}">`)}
     ${field('evFor', 'だれの予定', `<select id="evFor">${memberOpts(e ? e.for_user : st.me.user_id, 'ふたり')}</select>`)}
     ${base ? '' : field('evRep', 'くり返し', `<select id="evRep">${opt('', 'なし', rep)}${opt('weekly', '毎週(同じ曜日)', rep)}${opt('monthly', '毎月(同じ日)', rep)}</select>`)}

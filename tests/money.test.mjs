@@ -160,3 +160,16 @@ test('前回までと同じ設定:似たお店の最近3件のうち2件以上�
   assert.equal(h2.scope, 'private'); assert.equal(h2.split, null); assert.equal(h2.cat, '趣味');
   assert.equal(habitFor('どこか', [r('どこか', '2026-12-01', { paid_by: 'muse' }), r('どこか', '2026-11-01', { paid_by: 'muse' })], members).who, null);   // 人でない払った人は使わない
 });
+
+// 週の始まり(2026-12-21 追加)。どのカレンダーも leadDays / weekOrder で並べる
+import { leadDays, weekOrder } from '../core.js';
+test('週の始まりに合わせて、1日の前に空けるマスと曜日の並びが変わる', () => {
+  // 2026年12月1日は火曜日
+  assert.equal(leadDays(2026, 11, 0), 2, '日曜始まりなら日・月の2マス空ける');
+  assert.equal(leadDays(2026, 11, 1), 1, '月曜始まりなら月の1マス空ける');
+  // 2026年2月1日は日曜日
+  assert.equal(leadDays(2026, 1, 0), 0);
+  assert.equal(leadDays(2026, 1, 1), 6, '月曜始まりで1日が日曜なら6マス空ける');
+  assert.deepEqual(weekOrder(0), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(weekOrder(1), [1, 2, 3, 4, 5, 6, 0]);
+});

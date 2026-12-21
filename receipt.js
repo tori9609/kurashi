@@ -1,6 +1,6 @@
 // ふたりの暮らし帳:レシート・紙の読み取り、買い物リストとの連動、消耗品の買い時
 // ---------- レシート ----------
-import { C, CATS, closeBtn, err, field, h, ic, md, memberOpts, sb, sheetWrap, toast, today, yen } from './core.js';
+import { C, CATS, closeBtn, dateIn, err, field, h, ic, md, memberOpts, sb, sheetWrap, toast, today, yen } from './core.js';
 import { reloadInbox } from './features.js';
 import { habitFor, inboxDate } from './kakeibo.js';
 export const catsOf = i => [...new Set((i.items || []).map(x => x.category))];
@@ -81,7 +81,7 @@ export function paperHtml() {
     <p class="muted hint" style="margin:0;font-size:0.8125rem">読み取った候補です。日付と名前を確かめ、登録するものに印を付けてください。</p>
     <div class="list">${s.items.map((x, n) => `<div class="prow" data-end="${esc(x.end_time || '')}" data-note="${esc(x.note || '')}">
       <label class="pcheck"><input type="checkbox" class="pon" checked aria-label="${esc(x.title)}を登録する"></label>
-      <div class="pfields"><div class="two"><select class="ptype" aria-label="種類">${o('event', x.type, '予定')}${o('todo', x.type, 'やること')}</select><input type="date" class="pdate" value="${x.date}" aria-label="日付"></div>
+      <div class="pfields"><div class="two"><select class="ptype" aria-label="種類">${o('event', x.type, '予定')}${o('todo', x.type, 'やること')}</select>${dateIn('', x.date, { cls: 'pdate' })}</div>
         <input type="text" class="ptitle" maxlength="60" value="${esc(x.title)}" aria-label="名前">
         <input type="time" class="ptime" value="${x.time || ''}" aria-label="時刻(予定のとき)">
         ${x.note ? `<span class="muted" style="font-size:0.7812rem">メモ:${esc(x.note)}</span>` : ''}</div></div>`).join('')}</div>

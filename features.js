@@ -1,7 +1,7 @@
 // ふたりの暮らし帳 第2段階(予定・家事)と第3段階(家計簿)。2026-11-20
 // app.js から道具(st・sb・run など)を受け取って動く。画面は文字列で作り、app.js の render() が表示する。
 import { evFormHtml, evSheetHtml, eventsOn } from './calendar.js';
-import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, thisMonth, toNum, toast, today, val, who, yen, ymd } from './core.js';
+import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, thisMonth, toNum, toast, today, val, weekOrder, weekStart, who, yen, ymd } from './core.js';
 import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, habitFor, habitText, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
 import { infoHtml, paperHtml, rcptHtml, readPaper, readReceipts, rqRetry, splitByCategory } from './receipt.js';
 import { museHtml, museMail, museNotifyHtml, museNotifyText, openMuse, sendMuse } from './muse.js';
@@ -272,8 +272,8 @@ function choreFields(c) {
     ${scope}
     <fieldset class="chips"><legend>分類</legend>${TODO_CATS.map(k => `<label><input type="radio" name="chCat" value="${k}" ${(c?.category || C.st.choreCat || '家事') === k ? 'checked' : ''}><span>${k}</span></label>`).join('')}</fieldset>
     <div class="two">${field('chWho', '担当', `<select id="chWho">${memberOpts(c?.assignee || null, '決めない')}</select>`)}${field('chFreq', 'くり返し', `<select id="chFreq">${o('once', '1回だけ')}${o('daily', '毎日')}${o('weekly', '毎週')}${o('monthly', '月1回')}</select>`)}</div>
-    <fieldset class="chips wds"><legend>曜日(毎週のとき。選ばなければ週1回)</legend>${[...W].map((w, i) => `<label><input type="checkbox" name="wd" value="${i}" ${wd.includes(String(i)) ? 'checked' : ''}><span>${w}</span></label>`).join('')}</fieldset>
-    ${field('chDue', '期限(1回だけのとき。なくてもよい)', `<input id="chDue" type="date" value="${c?.due || ''}">`)}`;
+    <fieldset class="chips wds"><legend>曜日(毎週のとき。選ばなければ週1回)</legend>${weekOrder(weekStart()).map(i => `<label><input type="checkbox" name="wd" value="${i}" ${wd.includes(String(i)) ? 'checked' : ''}><span>${W[i]}</span></label>`).join('')}</fieldset>
+    ${field('chDueBtn', '期限(1回だけのとき。なくてもよい)', dateIn('chDue', c?.due || '', { label: '期限', clear: true }))}`;
 }
 function choreFormHtml() {
   return sheetWrap('やることを追加', `<form class="stack" data-form="chore" novalidate>${choreFields(null)}

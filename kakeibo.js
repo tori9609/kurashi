@@ -1,7 +1,7 @@
 // ふたりの暮らし帳:家計簿(記録・ふり返り・固定費・予算・目標貯金・期限・追加メニュー)
 // ---------- 家計簿 ----------
 // お店の名前から分類を推測する。前に同じお店で記録した分類があれば、それを優先する
-import { C, CATS, closeBtn, dt, edge, err, field, h, ic, ls, md, memberOpts, sb, sheetWrap, thisMonth, today, who, yen, ymd } from './core.js';
+import { C, CATS, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, sb, sheetWrap, thisMonth, today, who, yen, ymd } from './core.js';
 import { INCOME_CATS, addBtn, catFor, cycText, infoFix, isIncome, isYearly, payDate, payThisMonth, perMonth, perYear } from './features.js';
 import { catsOf } from './receipt.js';
 const GUESS = [
@@ -344,7 +344,7 @@ export function txFormHtml() {
       ${field('txSplit', '負担の分け方', s.split !== undefined ? splitField('txSplit', s.split, t ? {} : { blank: '分類のめやすどおり(決めていなければ割り勘)' }) : t ? splitField('txSplit', t.split || 'equal') : splitField('txSplit', '', { blank: '分類のめやすどおり(決めていなければ割り勘)' }))}
       ${field('txRepaid', '払った人が、その場で返してもらった額(円・なくてもよい)', `<input id="txRepaid" type="text" inputmode="numeric" maxlength="9" placeholder="例:820" value="${s.repaid ?? t?.repaid_amount ?? ''}">`)}</div>`}
     ${field('txShop', inc ? '入ってきた先・内容(なくてもよい)' : 'お店・内容(なくてもよい)', `<input id="txShop" type="text" maxlength="40" placeholder="${inc ? '例:会社、証券会社' : '例:スーパー'}" value="${esc(s.shop || '')}">`)}
-    <div class="two">${field('txDate', '日付', `<input id="txDate" type="date" value="${date}">`)}${field('txWho', inc ? '受け取った人' : '払った人', `<select id="txWho">${memberOpts(s.who || st.me.user_id)}</select>`)}</div>
+    <div class="two">${field('txDateBtn', '日付', dateIn('txDate', date))}${field('txWho', inc ? '受け取った人' : '払った人', `<select id="txWho">${memberOpts(s.who || st.me.user_id)}</select>`)}</div>
     ${inc ? '<p class="muted hint" style="margin:0;font-size:0.8125rem">収入は、ふたりの支出・精算・予算には入りません。</p>' : ''}
     <p class="err" id="err" hidden></p>
     <button class="btn primary" type="submit">${t ? '保存する' : '記録する'}</button>
@@ -420,7 +420,7 @@ export function deadlineHtml() {
   return sheetWrap('期限をやることに登録', `<form class="stack" data-form="deadline" novalidate>
     ${field('dlKind', '何の期限', `<select id="dlKind">${DL_KINDS.map(([v, l]) => o(v, s.kind, l)).join('')}</select>`)}
     ${field('dlName', '名前', `<input id="dlName" type="text" maxlength="30" value="${esc(s.name || '')}" placeholder="例:冷蔵庫、スマホの保険">`)}
-    <div class="two">${field('dlDate', '期限日', `<input id="dlDate" type="date" value="${s.date}">`)}${field('dlBefore', '知らせる日', `<select id="dlBefore">${[[30, '30日前'], [14, '14日前'], [7, '7日前'], [0, '当日']].map(([v, l]) => o(String(v), '30', l)).join('')}</select>`)}</div>
+    <div class="two">${field('dlDateBtn', '期限日', dateIn('dlDate', s.date, { label: '期限日' }))}${field('dlBefore', '知らせる日', `<select id="dlBefore">${[[30, '30日前'], [14, '14日前'], [7, '7日前'], [0, '当日']].map(([v, l]) => o(String(v), '30', l)).join('')}</select>`)}</div>
     ${field('dlScope', '見せる範囲', `<select id="dlScope">${o('shared', s.scope, 'ふたりに見せる')}${o('private', s.scope, '自分だけ(相手には見えません)')}</select>`)}
     <p class="muted hint" style="margin:0;font-size:0.8125rem">「知らせる日」に、やることの「今日やること」に出て、朝7時の通知にも入ります。保証は、家電なら1年(メーカー保証)のことが多いので、保証書で確かめてください。</p>
     <p class="err" id="err" hidden></p><button class="btn primary" type="submit">やることに登録</button>${closeBtn('やめる')}</form>`);

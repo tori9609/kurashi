@@ -135,14 +135,14 @@ export async function doSearch(q) {
   st.search = { q, res: 'loading' };
   let res;
   const local = () => ({ ev: (st.events || []).filter(e => has(e.title, q)), tx: (st.tx || []).filter(t => has(t.shop, q) || has(t.category, q)),
-    ch: (st.chores || []).filter(c => has(c.name, q)), sh: (st.items || []).filter(i => has(i.name, q)), fx: (st.fixed || []).filter(f => has(f.name, q)), local: true });
+    ch: (st.chores || []).filter(c => has(c.name, q) || has(c.memo, q)), sh: (st.items || []).filter(i => has(i.name, q)), fx: (st.fixed || []).filter(f => has(f.name, q)), local: true });
   if (st.offline || navigator.onLine === false) res = local();   // 圏外:端末に残っている分から探す
   else {
     const L = like(q);
     const [ev, tx, ch, sh, fx] = await Promise.all([
       sb().from('events').select('*').eq('household_id', h()).is('deleted_at', null).ilike('title', L).order('date', { ascending: false }).limit(30),
       sb().from('transactions').select('*').eq('household_id', h()).is('deleted_at', null).or(`shop.ilike.${L},category.ilike.${L}`).order('date', { ascending: false }).limit(50),
-      sb().from('chores').select('*').eq('household_id', h()).is('deleted_at', null).ilike('name', L).limit(30),
+      sb().from('chores').select('*').eq('household_id', h()).is('deleted_at', null).or(`name.ilike.${L},memo.ilike.${L}`).limit(30),
       sb().from('shopping_items').select('*').eq('household_id', h()).ilike('name', L).limit(30),
       sb().from('fixed_costs').select('*').eq('household_id', h()).is('deleted_at', null).ilike('name', L).limit(30)]);
     res = [ev, tx, ch, sh, fx].some(x => x.error) ? local() : { ev: ev.data || [], tx: tx.data || [], ch: ch.data || [], sh: sh.data || [], fx: fx.data || [] };

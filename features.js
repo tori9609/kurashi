@@ -228,6 +228,34 @@ export const TODO_CATS = ['家事', '用事・手続き', '買い物', '仕事',
 export const freqText = c => ({ daily: '毎日', monthly: '月1回', once: '1回だけ' }[c.freq] || (c.weekdays ? '毎週' + c.weekdays.split(',').map(n => W[n]).join('・') : '週1回'));
 const isFinished = c => c.archived || (c.freq === 'once' && c.last_done && c.last_done !== today());
 const canPrivChore = c => !c || !c.created_by || c.created_by === C.st.me.user_id;
+// メモとチェックリスト:使ったときだけ、一覧に小さな印(「メモあり」「2/5」)を出す。中身はタップした先で見る
+export const ckOf = c => Array.isArray(c?.checklist) ? c.checklist.filter(x => x && String(x.t || '').trim()) : [];
+export const choreMarks = c => {
+  const ck = ckOf(c), n = ck.filter(x => x.d).length, m = [];
+  if (String(c.memo || '').trim()) m.push(`<span class="mk">${ic('doc')}メモあり</span>`);
+  if (ck.length) m.push(`<span class="mk${n === ck.length ? ' all' : ''}">${ic('tick')}<span class="sr">チェックリスト </span>${n}/${ck.length}</span>`);
+  return m.length ? `<span class="sub marks">${m.join('')}</span>` : '';
+};
+const CK_MAX = 50;
+const ckItem = x => `<li class="ck-item${x.d ? ' on' : ''}"><label><input type="checkbox" data-act="ckTick" ${x.d ? 'checked' : ''}><span class="t">${C.esc(x.t)}</span></label><button type="button" class="plain ck-del" data-act="ckDel" aria-label="「${C.esc(x.t)}」を消す">×</button></li>`;
+const ckCount = ck => ck.length ? `${ck.filter(x => x.d).length}/${ck.length}` : '';
+// 画面の項目を読む(順番どおり)
+const readCk = () => [...document.querySelectorAll('#ckList .ck-item')].map(li => ({ t: li.querySelector('.t').textContent.trim(), d: li.querySelector('input').checked })).filter(x => x.t);
+// 直す画面では、チェック・追加・削除をその場で保存する(「保存する」を押さなくても残る)。追加する画面では「追加する」でまとめて保存
+async function ckChanged() {
+  const ck = readCk(), cnt = document.getElementById('ckCount'); if (cnt) cnt.textContent = ckCount(ck);
+  document.querySelectorAll('#ckList .ck-item').forEach(li => li.classList.toggle('on', li.querySelector('input').checked));
+  const s = C.st.sheet, c = s?.type === 'chore' && C.st.chores.find(x => x.id === s.id); if (!c) return;
+  c.checklist = ck.length ? ck : null;
+  try { await C.send('chores', 'update', { checklist: c.checklist }, { id: c.id }); } catch { /* send が知らせを出す */ }
+}
+function ckAdd() {
+  const inp = document.getElementById('ckNew'), t = (inp?.value || '').trim(); if (!t) return;
+  const list = document.getElementById('ckList'); if (!list) return;
+  if (list.children.length >= CK_MAX) { C.toast(`チェックリストは${CK_MAX}項目までです`); return; }
+  list.insertAdjacentHTML('beforeend', ckItem({ t: t.slice(0, 100), d: false }));
+  inp.value = ''; inp.focus(); ckChanged();
+}
 export function choreRow(c) {
   const t = today(), doneToday = c.last_done === t, fin = isFinished(c);
   const late = c.freq === 'once' && !c.last_done && c.due && c.due < t;
@@ -237,7 +265,7 @@ export function choreRow(c) {
   const box = c.archived ? `<button class="pill" data-act="choreRevive" data-id="${c.id}">復活</button>`
     : `<button class="box" data-act="choreDone" data-id="${c.id}" aria-label="${C.esc(c.name)}を${doneToday || fin ? '未完了に戻す' : '完了にする'}" aria-pressed="${doneToday || fin}">${doneToday || fin ? ic('tick') : ''}</button>`;
   return `<div class="row${doneToday || fin ? ' done' : ''}" ${edge(c.assignee)}>${box}
-    <button class="main plain" data-act="choreOpen" data-id="${c.id}"><span class="name">${C.esc(c.name)}</span><span class="sub">${sub}</span></button>
+    <button class="main plain" data-act="choreOpen" data-id="${c.id}"><span class="name">${C.esc(c.name)}</span><span class="sub">${sub}</span>${choreMarks(c)}</button>
     ${c.assignee ? `<span class="dot" style="background:${C.colorOf(c.assignee)}"></span>` : ''}</div>`;
 }
 export const choresToday = () => (C.st.chores || []).filter(c => !c.archived && (choreDue(c) || c.last_done === today()));
@@ -266,9 +294,16 @@ export function viewChores() {
 function choreFields(c) {
   const o = (v, l) => `<option value="${v}" ${(c?.freq || 'once') === v ? 'selected' : ''}>${l}</option>`;
   const wd = (c?.weekdays || '').split(',');
-  const scope = canPrivChore(c) ? field('chScope', '見せる範囲', `<select id="chScope"><option value="shared">ふたりに見せる</option><option value="private" ${c?.is_private ? 'selected' : ''}>自分だけ(相手には見えません)</option></select>`)
+  const scope = canPrivChore(c) ? field('chScope', '見せる範囲(メモも同じ)', `<select id="chScope"><option value="shared">ふたりに見せる</option><option value="private" ${c?.is_private ? 'selected' : ''}>自分だけ(相手には見えません)</option></select>`)
     : '<p class="muted hint" style="margin:0;font-size:0.8125rem">相手が登録したものなので、見せる範囲は相手だけが変えられます。</p>';
+  const memo = c?.memo || '', rows = Math.min(14, Math.max(3, memo.split('\n').length + 1));
   return `${field('chName', '名前', `<input id="chName" type="text" maxlength="40" placeholder="例：燃えるゴミ出し・車検の予約" value="${C.esc(c?.name || '')}">`)}
+    ${field('chMemo', 'メモ(なくてもよい)', `<textarea id="chMemo" rows="${rows}" maxlength="1000" placeholder="例：持ち物・手順・問い合わせ先など">${C.esc(memo)}</textarea>`)}
+    <fieldset class="ck"><legend>チェックリスト(なくてもよい) <span id="ckCount">${ckCount(ckOf(c))}</span></legend>
+      <ul class="ck-list" id="ckList">${ckOf(c).map(ckItem).join('')}</ul>
+      <div class="ck-add"><input id="ckNew" type="text" maxlength="100" placeholder="項目を足す(例：車検証・印鑑)" aria-label="チェックリストに足す項目"><button type="button" class="btn" data-act="ckAdd">足す</button></div>
+      ${c ? '<p class="muted hint" style="margin:6px 0 0;font-size:0.8125rem">チェックと項目の追加・削除は、その場で保存されます。</p>' : ''}
+    </fieldset>
     ${scope}
     <fieldset class="chips"><legend>分類</legend>${TODO_CATS.map(k => `<label><input type="radio" name="chCat" value="${k}" ${(c?.category || C.st.choreCat || '家事') === k ? 'checked' : ''}><span>${k}</span></label>`).join('')}</fieldset>
     <div class="two">${field('chWho', '担当', `<select id="chWho">${memberOpts(c?.assignee || null, '決めない')}</select>`)}${field('chFreq', 'くり返し', `<select id="chFreq">${o('once', '1回だけ')}${o('daily', '毎日')}${o('weekly', '毎週')}${o('monthly', '月1回')}</select>`)}</div>
@@ -355,7 +390,7 @@ export async function onSubmit(f) {
         const { error } = await sb().from('events').insert({ id, household_id: h(), date: x.date, time: x.time, end_time: x.end_time, title: x.title.slice(0, 80), for_user: st.me.user_id, is_private: priv });
         if (error) { C.toast('登録できませんでした:' + error.message); continue; }
         if (x.note) await sb().from('event_comments').insert({ household_id: h(), event_id: id, body: ('メモ:' + x.note).slice(0, 300) });
-      } else await run(sb().from('chores').insert({ household_id: h(), name: x.title.slice(0, 40), category: '用事・手続き', freq: 'once', due: x.date, is_private: priv, created_by: me.user_id }));
+      } else await run(sb().from('chores').insert({ household_id: h(), name: x.title.slice(0, 40), category: '用事・手続き', freq: 'once', due: x.date, is_private: priv, created_by: me.user_id, ...(x.note ? { memo: x.note.slice(0, 1000) } : {}) }));
     }
     const ne = rows.filter(x => x.type === 'event').length, nt = rows.length - ne;
     if (!priv && ne) activity(`${me.display_name}さんが紙のお知らせから予定を${ne}件追加しました`);
@@ -363,10 +398,13 @@ export async function onSubmit(f) {
     st.sheet = null; await Promise.all([reloadEvents(), reloadChores()]); C.render(); return true;
   }
   if (f === 'chore' || f === 'choreEdit') {
+    if (document.activeElement?.id === 'ckNew') { ckAdd(); return true; }   // 項目の欄で改行キー:項目を足すだけ(画面は閉じない)
     const name = val('chName'); if (!name) return err('名前を入れてください');
     const freq = val('chFreq'), wds = [...document.querySelectorAll('input[name=wd]:checked')].map(x => x.value).join(',');
     const row = { name, category: document.querySelector('input[name=chCat]:checked')?.value || '家事', assignee: val('chWho') || null, freq, weekdays: freq === 'weekly' && wds ? wds : null, due: freq === 'once' ? val('chDue') || null : null };
-    const old = f === 'choreEdit' && st.chores.find(x => x.id === st.sheet.id);
+    const old = f === 'choreEdit' && st.chores.find(x => x.id === st.sheet.id), memo = (document.getElementById('chMemo')?.value || '').trim().slice(0, 1000);
+    if (memo || (old && 'memo' in old)) row.memo = memo || null;   // 空のまま追加するときは送らない(メモ欄の追加前のデータベースでも動くように)
+    const ck = readCk(); if (ck.length || (old && 'checklist' in old)) row.checklist = ck.length ? ck : null;
     if (document.getElementById('chScope')) row.is_private = val('chScope') === 'private';
     if (old) {
       if (old.freq === 'once' && freq !== 'once' && old.last_done && old.last_done !== today()) row.last_done = null;   // 固定化:完了済みの1回だけを、くり返しとして始め直す
@@ -523,6 +561,9 @@ export async function onClick(act, el) {
       await run(sb().from('chores').update(c.archived ? { archived: false } : { last_done: null }).eq('id', id), '復活させました');
       if (st.sheet?.type === 'chore') st.sheet = null; await reloadChores(); C.render(); return true; }
     case 'choreOpen': openSheet({ type: 'chore', id }); return true;
+    case 'ckAdd': ckAdd(); return true;
+    case 'ckTick': ckChanged(); return true;
+    case 'ckDel': el.closest('.ck-item')?.remove(); ckChanged(); return true;
     case 'choreDel': st.sheet.confirm = true; C.render(); return true;
     case 'choreDelYes': await run(sb().from('chores').update({ deleted_at: new Date().toISOString() }).eq('id', st.sheet.id), 'ゴミ箱に移しました(7日間は「設定 → ゴミ箱」から戻せます)'); st.sheet = null; await reloadChores(); C.render(); return true;
     case 'choreDone': {

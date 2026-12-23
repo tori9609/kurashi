@@ -187,7 +187,7 @@ async function reloadItems() {
 
 // 入力中(シートや設定・家計簿の入力欄)は、相手の変更で画面を描き直さない(入力が消えないように)
 function softRender() {
-  const typing = document.activeElement?.matches?.('form[data-form] input:not(#add), form[data-form] select');
+  const typing = document.activeElement?.matches?.('form[data-form] input:not(#add), form[data-form] select, form[data-form] textarea');
   if (st.sheet?.form || typing) { st.dirty = true; return; }
   render();
 }

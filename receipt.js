@@ -1,6 +1,6 @@
 // ふたりの暮らし帳:レシート・紙の読み取り、買い物リストとの連動、消耗品の買い時
 // ---------- レシート ----------
-import { C, CATS, closeBtn, dateIn, err, field, h, ic, md, memberOpts, sb, sheetWrap, toast, today, yen } from './core.js';
+import { C, CATS, DAY_MS, closeBtn, dateIn, err, field, h, ic, md, memberOpts, sb, sheetWrap, toast, today, yen } from './core.js';
 import { reloadInbox } from './features.js';
 import { habitFor, inboxDate } from './kakeibo.js';
 export const catsOf = i => [...new Set((i.items || []).map(x => x.category))];
@@ -32,7 +32,7 @@ async function savePhoto(b64) {
 // 買い物リストに入れた日(最近8回)の間隔から「そろそろ買う頃」を見当付ける
 export const pushDate = (arr, d) => { const a = [...(arr || [])]; if (a.at(-1) !== d) a.push(d); return a.slice(-8); };
 export function soonItems(names, items, t = today()) {
-  const inList = new Set((items || []).filter(i => !i.done).map(i => i.name)), day = d => Date.parse(d + 'T00:00:00Z') / 864e5;
+  const inList = new Set((items || []).filter(i => !i.done).map(i => i.name)), day = d => Date.parse(d + 'T00:00:00Z') / DAY_MS;
   const out = [];
   for (const r of names || []) {
     const ds = [...new Set(r.added_dates || [])].sort(); if (r.hidden || inList.has(r.name) || ds.length < 3) continue;

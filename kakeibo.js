@@ -172,12 +172,6 @@ export function moneyCardHtml() {
     <span class="meter" role="img" aria-label="予算の${used}%"><i style="width:${used}%"></i></span>
     <span class="muted" style="font-size:0.7812rem">ふたりの支出 ${yen(spent)}${p.upcoming ? `・これから払う固定費 ${yen(p.upcoming)}` : ''}・予算 ${yen(p.budget)}・あと${p.left}日</span></a>`;
 }
-export function perDayHtml() {
-  const p = perDay(); if (!p) return '';
-  return p.rest >= 0
-    ? `<p style="margin:4px 0 0">今日から月末まで <b style="font-size:1.25rem;color:var(--green)">1日 ${yen(p.day)}</b> 使えます</p><p class="muted hint" style="margin:0;font-size:0.7812rem">予算 ${yen(p.budget)} − 使った分 ${yen(p.spent)}${p.upcoming ? ` − これから払う固定費 ${yen(p.upcoming)}` : ''} = 残り ${yen(p.rest)}(あと${p.left}日)</p>`
-    : `<p style="margin:4px 0 0;color:var(--red);font-weight:700">予算を ${yen(-p.rest)} 超えそうです</p><p class="muted hint" style="margin:0;font-size:0.7812rem">予算 ${yen(p.budget)} − 使った分 ${yen(p.spent)}${p.upcoming ? ` − これから払う固定費 ${yen(p.upcoming)}` : ''}</p>`;
-}
 export const isThisMonth = () => C.st.kb?.month === thisMonth();
 
 export function viewKakeibo() {

@@ -31,7 +31,6 @@ window.addEventListener('scroll', () => {
   const y = window.scrollY, root = document.documentElement, on = root.classList.contains('compact');
   if (!on && y > 56) root.classList.add('compact'); else if (on && y < 8) root.classList.remove('compact');
 }, { passive: true });
-const COLORS = { shared: '#1F8A5B' };
 const AISLES = [
   ['野菜・果物', ['キャベツ','玉ねぎ','にんじん','じゃがいも','トマト','レタス','きのこ','ねぎ','もやし','バナナ','りんご','みかん']],
   ['肉・魚', ['鶏','豚','牛','ひき肉','ベーコン','ハム','ウインナー','鮭','魚','ツナ']],

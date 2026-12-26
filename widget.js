@@ -1,4 +1,5 @@
 // 暮らし帳ウィジェット(Scriptable 用)
+// 2026-12-26 色を暗い色で固定(Color.dynamic をやめた)。
 // 2026-12-26 軽い版: iOS更新のあと真っ黒になったので、描く部品と取るデータを減らした。
 //   大サイズのカレンダーは5週→2週(今週と来週)。どこかで失敗しても、前回の内容か短い文字で出す。
 // 暮らし帳の「設定 → ホーム画面のウィジェット」の「スクリプトをコピー」で、鍵が入った状態でコピーされます。
@@ -17,17 +18,18 @@ const SHOW_PRIVATE = false;       // true にすると「自分だけ」の予�
 const SHOW_BALANCE = true;        // false にすると「収支」(自分の収入と払った分)を出さず、ふたりの支出だけにする
 
 // ---------- 色と文字 ----------
-const C = {   // 暮らし帳と同じ色(基本の色＝藍紫、緑＝ふたり、赤＝急ぎ・超過・日曜、青＝土曜)
-  bg: Color.dynamic(new Color("#F5F6F8"), new Color("#17191E")),
-  ink: Color.dynamic(new Color("#16181D"), new Color("#F1F2F4")),
-  sub: Color.dynamic(new Color("#5D6370"), new Color("#9EA3AD")),
-  faint: Color.dynamic(new Color("#B0B4BC"), new Color("#5A5F68")),
-  accent: new Color("#4F46E5"),
-  pastAccent: Color.dynamic(new Color("#A5A0F0"), new Color("#6E68C8")),
-  sat: Color.dynamic(new Color("#1A5FD0"), new Color("#8FB4FF")),
-  red: Color.dynamic(new Color("#C2261B"), new Color("#FF7A6E")),
-  redBg: Color.dynamic(new Color("#FDECEA"), new Color("#4A1D1A")),
-  shared: new Color("#1F8A5B"),
+// iOSの更新のあと、明るい/暗いで色を切り替える Color.dynamic がウィジェットで効かず、
+// 暗い背景に暗い文字が出て「真っ黒」に見えたと考えられる(2026-12-26)。そのため色は切り替えず、暗い色で固定する。
+const C = {   // 暮らし帳と同じ色の考え方(藍紫＝基本、緑＝ふたり・黒字、赤＝急ぎ・超過・日曜、青＝土曜)
+  bg: new Color("#17191E"),
+  ink: new Color("#F1F2F4"),
+  sub: new Color("#A3A8B2"),
+  faint: new Color("#6A707A"),
+  accent: new Color("#A29CFF"),      // 暗い背景で読める明るさの藍紫
+  sat: new Color("#8FB4FF"),
+  red: new Color("#FF7A6E"),
+  redBg: new Color("#4A1D1A"),
+  shared: new Color("#4CC38A"),      // 暗い背景で読める明るさの緑
   white: new Color("#FFFFFF"),
 };
 const W = "日月火水木金土";

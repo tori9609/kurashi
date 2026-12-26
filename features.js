@@ -1,7 +1,7 @@
 // ふたりの暮らし帳 第2段階(予定・家事)と第3段階(家計簿)。2026-11-20
 // app.js から道具(st・sb・run など)を受け取って動く。画面は文字列で作り、app.js の render() が表示する。
 import { evFormHtml, evSheetHtml, eventsOn } from './calendar.js';
-import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, shopKey, thisMonth, toNum, toast, today, val, weekOrder, weekStart, who, yen, ymd } from './core.js';
+import { BASE_CATS, C, CATS, DAY_MS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, shopKey, thisMonth, toNum, toast, today, val, weekOrder, weekStart, who, yen, ymd } from './core.js';
 import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, habitFor, habitText, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
 import { infoHtml, paperHtml, rcptHtml, readPaper, readReceipts, rqRetry, splitByCategory } from './receipt.js';
 import { museHtml, museMail, museNotifyHtml, museNotifyText, openMuse, sendMuse } from './muse.js';
@@ -97,7 +97,7 @@ export async function reloadInbox() {
   // 金額を読み取れなかったウォレットの支払い(SQL 追加分17 の前は空のまま)
   const m = await sb().from('card_misses').select('*').order('used_at', { ascending: false }).limit(20);
   // カードの引き落とし予定(セゾンのお知らせメールから。本人だけ。SQL 追加分19の前は空)
-  const since = ymd(new Date(Date.now() - 7 * 864e5));
+  const since = ymd(new Date(Date.now() - 7 * DAY_MS));
   const bl = await sb().from('card_bills').select('*').gte('pay_date', since).order('pay_date');
   C.st.bills = bl.error ? [] : bl.data || [];
   C.st.misses = m.error ? [] : m.data || [];
@@ -137,7 +137,7 @@ async function matchFixed() {
       }
     }
   }
-  const since = new Date(Date.now() - 62 * 864e5).toISOString();
+  const since = new Date(Date.now() - 62 * DAY_MS).toISOString();
   const { data } = await sb().from('card_inbox').select('*').eq('status', 'fixed').gte('used_at', since).order('used_at', { ascending: false });
   st.fixMatched = data || [];
 }
@@ -197,7 +197,7 @@ export const addBtn = (act, label) => `<button class="iconbtn solid" data-act="$
 // お休み:くり返しを終えたもの(archived)。「復活」でまた始まる。
 export function choreDue(c, ds = today()) {
   if (c.archived || c.last_done === ds) return false;
-  const days = c.last_done ? Math.round((dt(ds) - dt(c.last_done)) / 864e5) : Infinity;
+  const days = c.last_done ? Math.round((dt(ds) - dt(c.last_done)) / DAY_MS) : Infinity;
   if (c.freq === 'once') return !c.last_done && (!c.due || c.due <= ds);
   if (c.freq === 'daily') return true;
   if (c.freq === 'monthly') return days >= 30;
@@ -371,7 +371,7 @@ export async function onSubmit(f) {
   if (f === 'deadline') {
     const name = val('dlName'), date = val('dlDate'), before = Number(val('dlBefore')) || 0, k = DL_KINDS.find(x => x[0] === val('dlKind')) || DL_KINDS[2];
     if (!name || !date) return err('名前と期限日を入れてください');
-    const due = new Date(dt(date).getTime() - before * 864e5), priv = val('dlScope') === 'private';
+    const due = new Date(dt(date).getTime() - before * DAY_MS), priv = val('dlScope') === 'private';
     await run(sb().from('chores').insert({ household_id: h(), name: `【${k[2]}】${name}(${date.replaceAll('-', '/')}まで)`.slice(0, 40), category: k[0] === 'renew' ? 'お金' : '用事・手続き',
       freq: 'once', due: ymd(due), is_private: priv, created_by: me.user_id }), `${md(ymd(due))}に「やること」に出します`);
     st.sheet = null; await reloadChores(); C.render(); return true;

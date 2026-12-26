@@ -52,6 +52,7 @@ export const sb = () => C.sb();
 export const pad = n => String(n).padStart(2, '0');
 export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const today = () => ymd(new Date());
+export const DAY_MS = 864e5;   // 1日のミリ秒(24×60×60×1000)
 export const thisMonth = () => today().slice(0, 7);
 export const W = '日月火水木金土';
 export const WS_KEY = 'kurashi.weekStart';

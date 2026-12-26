@@ -1,6 +1,6 @@
 // ふたりの暮らし帳:設定の画面(見た目・状態チェック・通知・ウィジェット・バックアップ・カード)と、検索・ゴミ箱
 import { repText, timeText } from './calendar.js';
-import { BRAND, C, PALETTE, closeBtn, edge, err, field, h, ic, ls, md, sb, sheetWrap, weekStart, who, yen, ymd } from './core.js';
+import { BRAND, C, DAY_MS, PALETTE, closeBtn, edge, err, field, h, ic, ls, md, sb, sheetWrap, weekStart, who, yen, ymd } from './core.js';
 import { freqText, isIncome } from './features.js';
 export function appearanceSettingsHtml() {
   const { st } = C, theme = ls('kurashi.theme') || 'auto', acc = ls('kurashi.accent') || '', mine = C.colorOf(st.me.user_id);
@@ -186,7 +186,7 @@ export function viewTrash() {
   const { st, esc } = C;
   if (!st.trash) { st.trash = 'loading'; loadTrash().then(() => C.render()).catch(() => { st.trash = []; C.render(); }); }
   const list = Array.isArray(st.trash) ? st.trash : [];
-  const left = at => Math.max(0, 7 - Math.floor((Date.now() - Date.parse(at)) / 864e5));
+  const left = at => Math.max(0, 7 - Math.floor((Date.now() - Date.parse(at)) / DAY_MS));
   return `<main class="screen">
   <div class="head"><div><small><a href="#settings" class="back">${ic('left')}設定</a></small><h1>ゴミ箱</h1></div></div>
   <p class="muted" style="margin:0">消した予定・やること・家計簿・固定費・目標貯金は、7日間ここに残ります。7日を過ぎると自動で消えます。</p>
@@ -243,7 +243,7 @@ export function statusRows(s) {
       add(ngNewer ? 'warn' : ok ? 'ok' : 'info', 'この端末への届き方', ngNewer ? pushReason(ng) : ok ? `最後に届けたのは ${day(ok)}` : 'まだ通知を送っていません。「テスト通知を送る」で確かめられます');
       if (ps.unread) add('info', 'お知らせ箱', `読んでいないお知らせが${ps.unread}件あります(ホームのベルから見られます)`);
     }
-    add(db.backup_last && Date.now() - Date.parse(db.backup_last) < 3 * 864e5 ? 'ok' : 'warn', 'PCへのバックアップ', db.backup_last ? `最後は ${day(db.backup_last)}${Date.now() - Date.parse(db.backup_last) >= 3 * 864e5 ? '。3日以上あいています。PCがついているか確かめてください' : ''}` : db.backup_token ? 'まだ一度も届いていません。PCで「2_今すぐバックアップを試す.bat」を実行してください' : 'まだ準備していません(手順書の手順10)');
+    add(db.backup_last && Date.now() - Date.parse(db.backup_last) < 3 * DAY_MS ? 'ok' : 'warn', 'PCへのバックアップ', db.backup_last ? `最後は ${day(db.backup_last)}${Date.now() - Date.parse(db.backup_last) >= 3 * DAY_MS ? '。3日以上あいています。PCがついているか確かめてください' : ''}` : db.backup_token ? 'まだ一度も届いていません。PCで「2_今すぐバックアップを試す.bat」を実行してください' : 'まだ準備していません(手順書の手順10)');
     add(db.widget_token ? 'ok' : 'info', 'ウィジェット', db.widget_token ? '鍵を作ってあります' : '使っていません(使うなら「ウィジェット」から)');
     add(db.card_misses ? 'warn' : db.card_token ? 'ok' : 'info', 'カード利用の取り込み', db.card_misses ? `金額が届かなかった支払いが${db.card_misses}件あります。家計簿で記録してください` : db.card_token ? (db.card_last ? `最後に届いたのは ${day(db.card_last)}` : '鍵を作ってあります。まだ1件も届いていません') : '使っていません');
   }

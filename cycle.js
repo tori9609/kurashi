@@ -2,12 +2,12 @@
 // ・記録は本人だけが読み書きできる。相手に見えるのは、本人が「見せる」にした項目だけ(基本は見せない)。
 // ・予測は過去の周期の平均から出す目安。避妊には使えない。
 // ・計算(cycleStats・predict・dayMarks・shareItems・plan)は画面と切り離し、tests/money.test.mjs で確かめる。
-import { C, W, closeBtn, field, h, ic, sb, sheetWrap, wdClass, weekOrder, weekStart } from './core.js';
+import { C, DAY_MS, W, closeBtn, field, h, ic, sb, sheetWrap, wdClass, weekOrder, weekStart } from './core.js';
 import { museMail } from './muse.js';
 
 // ---------- 日付(YYYY-MM-DD の文字のまま計算する。時差でずれないように) ----------
 export const addD = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-export const diffD = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+export const diffD = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY_MS);
 const WD = '日月火水木金土';
 export const mdw = s => { const d = new Date(s + 'T00:00:00Z'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`; };
 const avg = a => a.reduce((x, y) => x + y, 0) / a.length;

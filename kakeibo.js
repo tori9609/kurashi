@@ -1,7 +1,7 @@
 // ふたりの暮らし帳:家計簿(記録・ふり返り・固定費・予算・目標貯金・期限・追加メニュー)
 // ---------- 家計簿 ----------
 // お店の名前から分類を推測する。前に同じお店で記録した分類があれば、それを優先する
-import { C, CATS, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, sb, sheetWrap, thisMonth, today, who, yen, ymd } from './core.js';
+import { C, CATS, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, sb, sheetWrap, shopKey, thisMonth, today, who, yen, ymd } from './core.js';
 import { INCOME_CATS, addBtn, catFor, cycText, infoFix, isIncome, isYearly, payDate, payThisMonth, perMonth, perYear } from './features.js';
 import { catsOf } from './receipt.js';
 const GUESS = [
@@ -17,11 +17,10 @@ const GUESS = [
 ];
 // 前回までと同じ設定(2026-12-07):同じお店・名前が似たお店の最近3件のうち、2件以上でそろった値を初期設定にする
 // 分類・見せる範囲・負担の分け方・払った人を見る。そろっていない項目は使わない(いつもの初期設定のまま)
-export const shopNorm = x => String(x || '').normalize('NFKC').toLowerCase().replace(/[\s・,.\-_/()()「」【】*#]/g, '');
 export function habitFor(shop, list = C.st.txHist || C.st.tx || [], members = C.st.members || []) {
-  const k = shopNorm(shop); if (k.length < 2) return null;
+  const k = shopKey(shop); if (k.length < 2) return null;
   const like = x => x === k || (Math.min(x.length, k.length) >= 3 && (x.includes(k) || k.includes(x)));
-  const same = list.filter(t => t.shop && !isIncome(t) && !t.deleted_at && like(shopNorm(t.shop)))
+  const same = list.filter(t => t.shop && !isIncome(t) && !t.deleted_at && like(shopKey(t.shop)))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 3);
   if (same.length < 2) return null;
   const pick = (rows, f) => { const c = new Map(); rows.forEach(t => { const v = f(t); if (v != null) c.set(v, (c.get(v) || 0) + 1); });

@@ -1,7 +1,7 @@
 // ふたりの暮らし帳 第2段階(予定・家事)と第3段階(家計簿)。2026-11-20
 // app.js から道具(st・sb・run など)を受け取って動く。画面は文字列で作り、app.js の render() が表示する。
 import { evFormHtml, evSheetHtml, eventsOn } from './calendar.js';
-import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, thisMonth, toNum, toast, today, val, weekOrder, weekStart, who, yen, ymd } from './core.js';
+import { BASE_CATS, C, CATS, W, WS_KEY, activity, applyTheme, chk, closeBtn, dateIn, dt, edge, err, field, h, ic, ls, md, memberOpts, pad, route, sb, sheetWrap, shopKey, thisMonth, toNum, toast, today, val, weekOrder, weekStart, who, yen, ymd } from './core.js';
 import { DL_KINDS, addYears, bulkHtml, confirmHtml, csv, csvYear, deadlineHtml, fixSheetHtml, goalAddHtml, guessCat, habitFor, habitText, inboxDate, monthLabel, quickHtml, readSplit, settle, shiftMonth, txFormHtml, txSheetHtml } from './kakeibo.js';
 import { infoHtml, paperHtml, rcptHtml, readPaper, readReceipts, rqRetry, splitByCategory } from './receipt.js';
 import { museHtml, museMail, museNotifyHtml, museNotifyText, openMuse, sendMuse } from './muse.js';
@@ -143,8 +143,6 @@ async function matchFixed() {
 }
 // 「記録しない」固定費と同じ金額のカード利用は、その固定費の分類と名前を下書きに使う
 export const infoFix = i => (C.st.fixed || []).find(f => !f.active && f.paid_by === C.st.me.user_id && f.amount === i.amount);
-// お店の名前を比べやすい形に(全角→半角、大文字→小文字、空白・記号を取る)
-export const shopKey = x => String(x || '').normalize('NFKC').toLowerCase().replace(/[\s・,.\-_/()()「」【】*#]/g, '');
 // 覚えた分類:同じ名前 → 名前を含むもの(3文字以上・長いほど優先)
 export function learnedCat(merchant) {
   const k = shopKey(merchant), list = C.st.shopCats || []; if (!k) return null;

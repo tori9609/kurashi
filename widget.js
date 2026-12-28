@@ -1,7 +1,8 @@
 // 暮らし帳ウィジェット(Scriptable 用)
 // 2026-12-26 色を暗い色で固定(Color.dynamic をやめた)。
 // 2026-12-26 軽い版: iOS更新のあと真っ黒になったので、描く部品と取るデータを減らした。
-//   大サイズのカレンダーは5週→2週(今週と来週)。どこかで失敗しても、前回の内容か短い文字で出す。
+//   どこかで失敗しても、前回の内容か短い文字で出す。
+// 2026-12-28 大サイズのカレンダーを2週→4週(先週・今週・来週・再来週)に戻す(真っ黒の原因は色で、週の数ではなかったため)。
 // 暮らし帳の「設定 → ホーム画面のウィジェット」の「スクリプトをコピー」で、鍵が入った状態でコピーされます。
 // ここを直接書き換える必要はありません。
 
@@ -46,8 +47,8 @@ async function load() {
     r.method = "POST";
     r.timeoutInterval = 12;
     r.headers = { apikey: APIKEY, "Content-Type": "application/json" };
-    // カレンダーは今週と来週だけなので、7日前〜14日先で足りる
-    r.body = JSON.stringify({ p_token: KEY, p_back: 7, p_ahead: 14, p_private: SHOW_PRIVATE });
+    // カレンダーは先週〜再来週の4週なので、14日前〜21日先で足りる
+    r.body = JSON.stringify({ p_token: KEY, p_back: 14, p_ahead: 21, p_private: SHOW_PRIVATE });
     const j = await r.loadJSON();
     if (r.response.statusCode >= 300 || !j || !j.events) throw new Error((j && j.message) || "読み込めませんでした");
     try { if (fm) fm.writeString(path, JSON.stringify(j)); } catch (e) { }
@@ -125,18 +126,18 @@ function upcoming(stack, d, max, size, withHead = true) {
     evLine(stack, e, size); used++;
   }
 }
-// 今週と来週のカレンダー(2週)。日付の下に件名を lines 件まで(入りきらない分は「+件数」)
+// 先週〜再来週のカレンダー(4週)。日付の下に件名を lines 件まで(入りきらない分は「+件数」)
 // 部品を少なくするため、1日を「縦に並べた文字」だけで作る(今日は藍紫の太字、過ぎた日は薄く)
 function miniCal(stack, d, width, lines) {
   const back = (D(d.today).getDay() - WEEK_START + 7) % 7;
-  const start = addDays(d.today, -back), cw = Math.floor(width / 7), ch = 14 + lines * 11;
+  const start = addDays(d.today, -7 - back), cw = Math.floor(width / 7), ch = 14 + lines * 11;
   const byDay = {}; d.events.forEach(e => { (byDay[e.date] = byDay[e.date] || []).push(e); });
   const hd = row(stack);
   for (let i = 0; i < 7; i++) {
     const c = hd.addStack(); c.size = new Size(cw, 13); const wd = (i + WEEK_START) % 7;
     text(c, W[wd], 9, { color: wd === 0 ? C.red : wd === 6 ? C.sat : C.sub, center: true });
   }
-  for (let wk = 0; wk < 2; wk++) {
+  for (let wk = 0; wk < 4; wk++) {
     const r = row(stack); r.topAlignContent();
     for (let i = 0; i < 7; i++) {
       const s = addDays(start, wk * 7 + i), dd = D(s), isT = s === d.today, evs = byDay[s] || [], past = s < d.today;
@@ -244,7 +245,7 @@ async function build(family, param) {
   header(w, d, stale, family === "small");
   const big = family === "large" || family === "extraLarge";
   if (want === "予定") {
-    if (big) { miniCal(col(w, "#calendar"), d, 300, 3); w.addSpacer(8); upcoming(col(w, "#calendar"), d, 6, 12); }
+    if (big) { miniCal(col(w, "#calendar"), d, 300, 3); w.addSpacer(8); upcoming(col(w, "#calendar"), d, 3, 12); }
     else upcoming(col(w, "#calendar"), d, family === "small" ? 4 : 5, 13, family !== "small");
     w.url = APP + "#calendar";
   } else if (want === "お金") { moneyBig(col(w, "#kakeibo"), d, family === "small"); w.url = APP + "#kakeibo";

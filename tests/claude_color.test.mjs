@@ -15,9 +15,4 @@ test('Claude の色は、メンバーが選べる色・ふたりの色と違う'
   assert.notEqual(claude.toUpperCase(), shared.toUpperCase());
 });
 
-test('Claude の予定は、マイグレーションで「自分だけ」として入れる', () => {
-  const sql = readFileSync(new URL('../supabase/migration_027_自分だけの予定.sql', import.meta.url), 'utf8');
-  assert.match(sql, /'claude'/);
-  assert.match(sql, /is_private[^;]*true|true[^;]*is_private/s);
-  assert.doesNotMatch(sql, /is_private\s*=\s*false/);
-});
+// 予定を入れたSQL(027)の中身は公開しない置き場へ移したため、その中身を確かめる試験は外した(2027-01-02)

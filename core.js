@@ -52,6 +52,7 @@ export const sb = () => C.sb();
 export const pad = n => String(n).padStart(2, '0');
 export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const today = () => ymd(new Date());
+export const DAY_MS = 864e5;   // 1日のミリ秒(24×60×60×1000)
 export const thisMonth = () => today().slice(0, 7);
 export const W = '日月火水木金土';
 export const WS_KEY = 'kurashi.weekStart';
@@ -78,6 +79,8 @@ export const chk = id => !!document.getElementById(id)?.checked;
 export function err(msg) { const e = document.getElementById('err'); if (e) { e.textContent = msg; e.hidden = false; } return true; }
 // 全角数字やカンマが入っていても数字として読む
 export const toNum = s => parseInt(String(s).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^\d]/g, ''), 10) || 0;
+// お店の名前をそろえる(全角→半角・小文字にし、空白と記号を消す)。分類の学習と「いつもの」の両方で使う
+export const shopKey = x => String(x || '').normalize('NFKC').toLowerCase().replace(/[\s・,.\-_/()()「」【】*#]/g, '');
 export function activity(message) { sb().from('activities').insert({ household_id: h(), message }).then(() => {}); }
 export const field = (id, label, inner) => `<div class="field"><label for="${id}">${label}</label>${inner}</div>`;
 export const memberOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') +

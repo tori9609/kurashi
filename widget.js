@@ -1,4 +1,8 @@
 // 暮らし帳ウィジェット(Scriptable 用)
+// 2026-12-26 色を暗い色で固定(Color.dynamic をやめた)。
+// 2026-12-26 軽い版: iOS更新のあと真っ黒になったので、描く部品と取るデータを減らした。
+//   どこかで失敗しても、前回の内容か短い文字で出す。
+// 2026-12-28 大サイズのカレンダーを2週→4週(先週・今週・来週・再来週)に戻す(真っ黒の原因は色で、週の数ではなかったため)。
 // 暮らし帳の「設定 → ホーム画面のウィジェット」の「スクリプトをコピー」で、鍵が入った状態でコピーされます。
 // ここを直接書き換える必要はありません。
 
@@ -15,38 +19,42 @@ const SHOW_PRIVATE = false;       // true にすると「自分だけ」の予�
 const SHOW_BALANCE = true;        // false にすると「収支」(自分の収入と払った分)を出さず、ふたりの支出だけにする
 
 // ---------- 色と文字 ----------
-const C = {   // 暮らし帳と同じ色(基本の色＝藍紫、緑＝ふたり、赤＝急ぎ・超過・日曜、青＝土曜)
-  bg: Color.dynamic(new Color("#F5F6F8"), new Color("#17191E")),
-  ink: Color.dynamic(new Color("#16181D"), new Color("#F1F2F4")),
-  sub: Color.dynamic(new Color("#5D6370"), new Color("#9EA3AD")),
-  faint: Color.dynamic(new Color("#B0B4BC"), new Color("#5A5F68")),
-  accent: new Color("#4F46E5"),
-  pastAccent: Color.dynamic(new Color("#A5A0F0"), new Color("#6E68C8")),
-  sat: Color.dynamic(new Color("#1A5FD0"), new Color("#8FB4FF")),
-  red: Color.dynamic(new Color("#C2261B"), new Color("#FF7A6E")),
-  redBg: Color.dynamic(new Color("#FDECEA"), new Color("#4A1D1A")),
-  shared: new Color("#1F8A5B"),
+// iOSの更新のあと、明るい/暗いで色を切り替える Color.dynamic がウィジェットで効かず、
+// 暗い背景に暗い文字が出て「真っ黒」に見えたと考えられる(2026-12-26)。そのため色は切り替えず、暗い色で固定する。
+const C = {   // 暮らし帳と同じ色の考え方(藍紫＝基本、緑＝ふたり・黒字、赤＝急ぎ・超過・日曜、青＝土曜)
+  bg: new Color("#17191E"),
+  ink: new Color("#F1F2F4"),
+  sub: new Color("#A3A8B2"),
+  faint: new Color("#6A707A"),
+  accent: new Color("#A29CFF"),      // 暗い背景で読める明るさの藍紫
+  sat: new Color("#8FB4FF"),
+  red: new Color("#FF7A6E"),
+  redBg: new Color("#4A1D1A"),
+  shared: new Color("#4CC38A"),      // 暗い背景で読める明るさの緑
   white: new Color("#FFFFFF"),
 };
 const W = "日月火水木金土";
-const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
+const yen = n => "¥" + Math.round(n || 0).toLocaleString("ja-JP");
+const hex = (h, a) => /^#?[0-9a-f]{6}$/i.test(h || "") ? new Color(h, a) : new Color("#1F8A5B", a);   // 色の値がおかしいときは緑
 
 // ---------- データを取る(取れないときは前回の分を出す) ----------
 async function load() {
-  const fm = FileManager.local(), path = fm.joinPath(fm.documentsDirectory(), "kurashi-widget.json");
+  let fm, path;
+  try { fm = FileManager.local(); path = fm.joinPath(fm.documentsDirectory(), "kurashi-widget.json"); } catch (e) { fm = null; }
+  const cached = () => { try { return fm && fm.fileExists(path) ? JSON.parse(fm.readString(path)) : null; } catch (e) { return null; } };
   try {
     const r = new Request(API);
     r.method = "POST";
-    r.timeoutInterval = 15;
+    r.timeoutInterval = 12;
     r.headers = { apikey: APIKEY, "Content-Type": "application/json" };
-    r.body = JSON.stringify({ p_token: KEY, p_back: 14, p_ahead: 14, p_private: SHOW_PRIVATE });
+    // カレンダーは先週〜再来週の4週なので、14日前〜21日先で足りる
+    r.body = JSON.stringify({ p_token: KEY, p_back: 14, p_ahead: 21, p_private: SHOW_PRIVATE });
     const j = await r.loadJSON();
     if (r.response.statusCode >= 300 || !j || !j.events) throw new Error((j && j.message) || "読み込めませんでした");
-    fm.writeString(path, JSON.stringify(j));
+    try { if (fm) fm.writeString(path, JSON.stringify(j)); } catch (e) { }
     return { data: j, stale: false };
   } catch (e) {
-    if (fm.fileExists(path)) return { data: JSON.parse(fm.readString(path)), stale: true, err: String(e.message || e) };
-    return { data: null, stale: true, err: String(e.message || e) };
+    return { data: cached(), stale: true, err: String((e && e.message) || e) };
   }
 }
 
@@ -101,7 +109,7 @@ function shopping(stack, d, max, size) {
 // これからの予定(今日から先だけを一覧で)
 function evLine(stack, e, size) {
   const r = row(stack);
-  const dot = r.addText("●"); dot.font = Font.systemFont(size - 4); dot.textColor = e.color ? new Color(e.color) : C.shared;
+  const dot = r.addText("●"); dot.font = Font.systemFont(size - 4); dot.textColor = hex(e.color);
   r.addSpacer(4);
   text(r, (e.time ? e.time + " " : "") + (e.private ? "🔒" : "") + e.title, size);
 }
@@ -118,35 +126,30 @@ function upcoming(stack, d, max, size, withHead = true) {
     evLine(stack, e, size); used++;
   }
 }
-// 前後2週間のカレンダー(5週)。日付の下に件名を出す(lines 件まで。入りきらない分は「+件数」)
-// 今日は青い丸、過ぎた日は薄く
+// 先週〜再来週のカレンダー(4週)。日付の下に件名を lines 件まで(入りきらない分は「+件数」)
+// 部品を少なくするため、1日を「縦に並べた文字」だけで作る(今日は藍紫の太字、過ぎた日は薄く)
 function miniCal(stack, d, width, lines) {
-  const t = D(d.today), back = (t.getDay() - WEEK_START + 7) % 7;
-  const start = addDays(d.today, -14 - back), cw = Math.floor(width / 7), ch = 15 + lines * 11;
+  const back = (D(d.today).getDay() - WEEK_START + 7) % 7;
+  const start = addDays(d.today, -7 - back), cw = Math.floor(width / 7), ch = 14 + lines * 11;
   const byDay = {}; d.events.forEach(e => { (byDay[e.date] = byDay[e.date] || []).push(e); });
   const hd = row(stack);
   for (let i = 0; i < 7; i++) {
-    const c = hd.addStack(); c.size = new Size(cw, 13); c.centerAlignContent(); const wd = (i + WEEK_START) % 7;
+    const c = hd.addStack(); c.size = new Size(cw, 13); const wd = (i + WEEK_START) % 7;
     text(c, W[wd], 9, { color: wd === 0 ? C.red : wd === 6 ? C.sat : C.sub, center: true });
   }
-  for (let wk = 0; wk < 5; wk++) {
+  for (let wk = 0; wk < 4; wk++) {
     const r = row(stack); r.topAlignContent();
     for (let i = 0; i < 7; i++) {
       const s = addDays(start, wk * 7 + i), dd = D(s), isT = s === d.today, evs = byDay[s] || [], past = s < d.today;
-      const c = r.addStack(); c.layoutVertically(); c.size = new Size(cw, ch); c.spacing = 1;
-      const num = c.addStack(); num.size = new Size(cw, 14); num.centerAlignContent();
-      const badge = num.addStack(); badge.size = new Size(isT ? 22 : cw, 14); badge.centerAlignContent(); badge.cornerRadius = 7;
-      if (isT) badge.backgroundColor = C.accent;
+      const c = r.addStack(); c.layoutVertically(); c.size = new Size(cw, ch); c.spacing = 0;
       const label = dd.getDate() === 1 ? `${dd.getMonth() + 1}/1` : String(dd.getDate());
-      text(badge, label, 10, { bold: isT, center: true, color: isT ? C.white : past ? C.faint : C.ink });
+      text(c, label, 10, { bold: isT, center: true, color: isT ? C.accent : past ? C.faint : C.ink });
       const show = evs.length > lines ? evs.slice(0, lines - 1) : evs;
       show.forEach(e => {
-        const b = c.addStack(); b.size = new Size(cw - 2, 10); b.cornerRadius = 2; b.setPadding(0, 2, 0, 1);
-        b.backgroundColor = new Color(e.color || "#1F8A5B", past ? 0.12 : 0.22);
-        const tx = b.addText(e.title); tx.font = Font.mediumSystemFont(8); tx.lineLimit = 1; tx.textColor = past ? C.sub : C.ink;
-        b.addSpacer();
+        const tx = c.addText(e.title); tx.font = Font.mediumSystemFont(8); tx.lineLimit = 1;
+        tx.textColor = past ? C.faint : hex(e.color);
       });
-      if (evs.length > lines) text(c, `+${evs.length - show.length}`, 8, { color: C.sub, center: true });
+      if (evs.length > lines) text(c, `+${evs.length - show.length}`, 8, { color: C.sub });
       c.addSpacer();
     }
   }
@@ -209,7 +212,7 @@ async function build(family, param) {
     w.url = APP + "#settings";
     return w;
   }
-  d.chores = d.chores || []; d.spent = d.spent || 0;
+  d.chores = d.chores || []; d.shopping = d.shopping || []; d.events = d.events || []; d.spent = d.spent || 0;
   const next = d.events.find(e => e.date >= d.today);
   const left = d.chores.filter(c => !c.done).length, urgent = d.shopping.filter(x => x.urgent).length;
 
@@ -242,7 +245,7 @@ async function build(family, param) {
   header(w, d, stale, family === "small");
   const big = family === "large" || family === "extraLarge";
   if (want === "予定") {
-    if (big) { miniCal(col(w, "#calendar"), d, 300, 3); w.addSpacer(6); upcoming(col(w, "#calendar"), d, 2, 12); }
+    if (big) { miniCal(col(w, "#calendar"), d, 300, 3); w.addSpacer(8); upcoming(col(w, "#calendar"), d, 3, 12); }
     else upcoming(col(w, "#calendar"), d, family === "small" ? 4 : 5, 13, family !== "small");
     w.url = APP + "#calendar";
   } else if (want === "お金") { moneyBig(col(w, "#kakeibo"), d, family === "small"); w.url = APP + "#kakeibo";
@@ -262,7 +265,7 @@ async function build(family, param) {
     money(w, d, 10);
     w.url = APP + "#home";
   } else {
-    miniCal(col(w, "#calendar"), d, 300, 1);   // 件名がカレンダーに出るので、予定の一覧は省く
+    miniCal(col(w, "#calendar"), d, 300, 2);   // 件名がカレンダーに出るので、予定の一覧は省く
     w.addSpacer(8);
     const r = w.addStack(); r.layoutHorizontally(); r.topAlignContent();
     const b = col(r, "#chores"); b.size = new Size(150, 0); todos(b, d, 5, 12);
@@ -275,7 +278,20 @@ async function build(family, param) {
   return w;
 }
 
-const widget = await build(config.widgetFamily || "large", args.widgetParameter);
+// どこかで失敗しても真っ黒にしない:短い文字だけのウィジェットを出す
+function fallback(e) {
+  const w = new ListWidget();
+  w.backgroundColor = C.bg; w.setPadding(12, 12, 12, 12);
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  text(w, "暮らし帳", 12, { bold: true, color: C.accent });
+  text(w, "表示できませんでした", 13, { lines: 2 });
+  text(w, String((e && e.message) || e || "").slice(0, 80), 10, { color: C.sub, lines: 3 });
+  w.url = WEB;
+  return w;
+}
+let widget;
+try { widget = await build(config.widgetFamily || "large", args.widgetParameter); }
+catch (e) { widget = fallback(e); }
 if (config.runsInWidget) Script.setWidget(widget);
 else await widget.presentLarge();   // アプリの中で ▶ を押したときの見本
 Script.complete();

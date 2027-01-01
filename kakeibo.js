@@ -336,7 +336,7 @@ export function txFormHtml() {
     ${inc ? '' : `<div class="stack sharebox" id="txShareBox" ${scope === 'shared' ? '' : 'hidden'}>
       ${field('txSplit', '負担の分け方', s.split !== undefined ? splitField('txSplit', s.split, t ? {} : { blank: '分類のめやすどおり(決めていなければ割り勘)' }) : t ? splitField('txSplit', t.split || 'equal') : splitField('txSplit', '', { blank: '分類のめやすどおり(決めていなければ割り勘)' }))}
       ${field('txRepaid', '払った人が、その場で返してもらった額(円・なくてもよい)', `<input id="txRepaid" type="text" inputmode="numeric" maxlength="9" placeholder="例:820" value="${s.repaid ?? t?.repaid_amount ?? ''}">`)}</div>`}
-    ${field('txShop', inc ? '入ってきた先・内容(なくてもよい)' : 'お店・内容(なくてもよい)', `<input id="txShop" type="text" maxlength="40" placeholder="${inc ? '例:会社、証券会社' : '例:スーパー'}" value="${esc(s.shop || '')}">`)}
+    ${field('txShop', inc ? '入ってきた先・内容(なくてもよい)' : 'お店・内容(なくてもよい)', `<input id="txShop" type="text" maxlength="40" placeholder="${inc ? '例:会社、口座' : '例:スーパー'}" value="${esc(s.shop || '')}">`)}
     <div class="two">${field('txDateBtn', '日付', dateIn('txDate', date))}${field('txWho', inc ? '受け取った人' : '払った人', `<select id="txWho">${memberOpts(s.who || st.me.user_id)}</select>`)}</div>
     ${inc ? '<p class="muted hint" style="margin:0;font-size:0.8125rem">収入は、ふたりの支出・精算・予算には入りません。</p>' : ''}
     <p class="err" id="err" hidden></p>

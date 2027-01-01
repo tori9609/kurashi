@@ -450,7 +450,7 @@ async function addItem(raw) {
   sb.from('item_names').upsert({ household_id: h, name, uses, last_used, hidden: false, added_dates })
     .then(r => { if (r.error) sb.from('item_names').upsert({ household_id: h, name, uses, last_used, hidden: false }).then(() => {}); });   // SQL(追加分16)の前でも回数は残す
   if (nr) Object.assign(nr, { uses, last_used, hidden: false, added_dates }); else st.names.unshift({ name, uses, last_used, pinned: false, hidden: false, added_dates });
-  sb.from('activities').insert({ household_id: h, message: `${st.me.display_name}さんが「${name}」を買い物リストに追加しました` }).then(() => {});
+  F.activity(`${st.me.display_name}さんが「${name}」を買い物リストに追加しました`);
 }
 
 document.addEventListener('submit', async e => {
@@ -534,7 +534,7 @@ document.addEventListener('click', async e => {
   if (act === 'going') {
     const g = !st.going[st.me.user_id]; st.going[st.me.user_id] = g; render();
     st.channel?.send({ type: 'broadcast', event: 'going', payload: { user_id: st.me.user_id, going: g } });
-    sb.from('activities').insert({ household_id: h, message: `${st.me.display_name}さんが${g ? '買い物に行きます' : '買い物を終えました'}` }).then(() => {});
+    F.activity(`${st.me.display_name}さんが${g ? '買い物に行きます' : '買い物を終えました'}`);
   }
   if (act === 'askClear') { st.sheet = { type: 'clear' }; render(); }
   if (act === 'clear') { st.sheet = null; st.items = st.items.filter(i => !i.done); render();

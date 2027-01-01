@@ -36,3 +36,13 @@ test('そろそろ買う物(追加した日の間隔の真ん中の値で判断)
   ];
   assert.deepEqual(soonItems(names, [{ name: '卵', done: false }], '2026-12-26'), [{ name: '牛乳', every: 7, since: 11 }]);
 });
+
+test('お知らせの記録(activity)は、今の家のIDと文をそのまま activities に入れる', async () => {
+  const { C, activity } = await import('../core.js');
+  const calls = [], keep = { st: C.st, sb: C.sb };
+  C.st = { me: { household_id: 'H1' } };
+  C.sb = () => ({ from: t => ({ insert: row => { calls.push([t, row]); return Promise.resolve({}); } }) });
+  activity('とりさんが買い物に行きます');
+  Object.assign(C, keep);
+  assert.deepEqual(calls, [['activities', { household_id: 'H1', message: 'とりさんが買い物に行きます' }]]);
+});
